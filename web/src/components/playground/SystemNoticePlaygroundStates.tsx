@@ -4,6 +4,7 @@ import { HOST_EXEC_MESSAGE_SOURCE } from "../../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../../shared/command-stopped.js";
 import { BATCH_MESSAGE_SOURCE } from "../../../shared/batches.js";
+import { DISK_SPACE_MESSAGE_SOURCE } from "../../../shared/disk-space.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
 import {
   formatMemoryLockBrokenNotice,
@@ -265,6 +266,26 @@ export function PlaygroundMemoryGuardMessage() {
     agentSource: MEMORY_GUARD_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-memory-guard" showTimestamp={false} />;
+}
+
+/** A leader is asked to make room on a machine whose disk fills up. */
+export function PlaygroundDiskSpaceMessage() {
+  const message: ChatMessage = {
+    id: "playground-disk-space",
+    role: "user",
+    content: [
+      "[Disk space] `devbox`: 190 of 984 GB left (81% full). At the pace of the last hours it is full in about 12 h.",
+      "",
+      "Once it is full, every write there fails, Takode's own included. Have room made before that.",
+      "",
+      "Written in the last 24 hours and still there (files over 1 MB):",
+      "- 76.9 GB `~/film-data/cuts`",
+      "- 35.0 GB `~/scratch/frames`",
+    ].join("\n"),
+    timestamp: Date.now() - 6_000,
+    agentSource: DISK_SPACE_MESSAGE_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-disk-space" showTimestamp={false} />;
 }
 
 /** A memory note this worker read was corrected by another session, as the server words the notice. */

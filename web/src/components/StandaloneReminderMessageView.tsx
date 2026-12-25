@@ -170,7 +170,13 @@ function SystemReminderChip({
 function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] }) {
   if (kind === "resource-lease" || kind === "memory-lock") return <LockIcon />;
   if (kind === "landing-queue") return <LandingIcon />;
-  if (kind === "long-sleep-guard" || kind === "session-recovery" || kind === "memory-guard" || kind === "request-cut")
+  if (
+    kind === "long-sleep-guard" ||
+    kind === "session-recovery" ||
+    kind === "memory-guard" ||
+    kind === "disk-space" ||
+    kind === "request-cut"
+  )
     return <WarningIcon />;
   if (kind === "skills-changed" || kind === "instructions-changed") return <BookIcon />;
   if (kind === "command-finished" || kind === "command-overrun" || kind === "command-stopped") return <TerminalIcon />;

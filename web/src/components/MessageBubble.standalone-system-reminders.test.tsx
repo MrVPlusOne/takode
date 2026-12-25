@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ChatMessage } from "../types.js";
 import { useStore } from "../store.js";
+import { DISK_SPACE_MESSAGE_SOURCE } from "../../shared/disk-space.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../shared/injected-event-message.js";
 import { stoppedBackgroundTasksNotice } from "../../shared/stopped-background-tasks.js";
 import {
@@ -488,6 +489,22 @@ describe("MessageBubble standalone system reminder messages", () => {
     const chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.textContent).toContain("1 result to read");
     expect(chip.textContent).not.toContain("command");
+  });
+
+  it("renders a disk warning as a chip with the room left on the machine", () => {
+    // The leader needs the folders and what to do; the chip only says which machine and how full.
+    const msg = makeMessage({
+      content: "[Disk space] `devbox`: 190 of 984 GB left (81% full). It is full in about 12 h.\n\nMake room.",
+      agentSource: DISK_SPACE_MESSAGE_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("disk-space");
+    expect(chip.textContent).toContain("devbox: 190 of 984 GB left");
+    expect(chip.textContent).toContain("81% full");
+    expect(chip.textContent).not.toContain("12 h");
   });
 
   it("renders a request-cut notice as a chip naming the lowered effort", () => {

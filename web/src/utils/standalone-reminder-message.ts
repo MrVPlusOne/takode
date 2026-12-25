@@ -19,6 +19,7 @@ import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../
 import { COMMAND_STOPPED_MESSAGE_SOURCE, COMMAND_STOPPED_MESSAGE_TAG } from "../../shared/command-stopped.js";
 import { COUNCIL_MESSAGE_SOURCE, COUNCIL_MESSAGE_TAG } from "../../shared/council.js";
 import { BATCH_MESSAGE_SOURCE, BATCH_MESSAGE_TAG } from "../../shared/batches.js";
+import { DISK_SPACE_MESSAGE_SOURCE, DISK_SPACE_MESSAGE_TAG } from "../../shared/disk-space.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import {
   MEMORY_CORRECTION_MESSAGE_SOURCE,
@@ -59,6 +60,7 @@ export type SystemReminderKind =
   | "command-overrun"
   | "command-stopped"
   | "memory-guard"
+  | "disk-space"
   | "memory-correction"
   | "memory-lock"
   | "stopped-background-tasks"
@@ -115,6 +117,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
     sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
+    sourceId === DISK_SPACE_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
@@ -165,6 +168,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId) return buildCommandFinishedReminder(message.content);
   if (sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId) return buildCommandOverrunReminder(message.content);
   if (sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId) return buildCommandStoppedReminder(message.content);
+  if (sourceId === DISK_SPACE_MESSAGE_SOURCE.sessionId) return buildDiskSpaceReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
   if (sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId) return buildMemoryCorrectionReminder(message.content);
   if (sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId) return buildMemoryLockReminder(message.content);
@@ -399,6 +403,24 @@ function buildCommandStoppedReminder(content: string): SystemReminderViewModel {
  * the chip keeps what was killed and how much memory it held, which fit on a
  * phone, and the explanation stays in the detail.
  */
+/** The first line reads "[Disk space] `devbox`: 190 of 984 GB left (81% full). ..."; the chip shows it without the pace. */
+function buildDiskSpaceReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(DISK_SPACE_MESSAGE_TAG)
+    ? content.slice(DISK_SPACE_MESSAGE_TAG.length).trimStart()
+    : content;
+  const firstLine = stripInlineMarkdown(body.split(/\r?\n/, 1)[0] ?? "");
+  const parsed = firstLine.match(/^(.+? left) \((\d+% full)\)/);
+  return {
+    kind: "disk-space",
+    title: "Disk space",
+    summary: parsed ? parsed[1]! : firstLine,
+    badge: parsed ? parsed[2]! : "low",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
 function buildMemoryGuardReminder(content: string): SystemReminderViewModel {
   const body = content.startsWith(MEMORY_GUARD_MESSAGE_TAG)
     ? content.slice(MEMORY_GUARD_MESSAGE_TAG.length).trimStart()

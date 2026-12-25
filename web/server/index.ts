@@ -95,6 +95,7 @@ import { configureHostExec, HostExec } from "./remote-host/host-exec.js";
 import { HTTP_IDLE_TIMEOUT_SECONDS, requestForApp } from "./http-idle-timeout.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../shared/memory-guard.js";
 import { memoryKillNotice } from "./remote-host/memory-guard.js";
+import { startDiskSpaceWatch } from "./disk-space-watch.js";
 import { LocalNode, localCoordinatorUrl } from "./remote-host/local-node.js";
 import { HostLinkManager } from "./remote-host/host-link-manager.js";
 import { startCodexHomeCleanup } from "./codex-home-cleanup.js";
@@ -661,6 +662,8 @@ const backupService = new BackupService({
 // Only the production server backs up on its own: a development or validation server may run on a
 // copy of the live settings, and must not push that copy over the real backups unasked.
 if (frontendRequired) backupService.start();
+// Warned about by one server only, too: every server on a machine sees the same disks.
+if (frontendRequired) startDiskSpaceWatch({ launcher, wsBridge, pushoverNotifier, hosts: hostRegistry });
 
 /** Open, unmuted questions waiting for the user: the app-icon badge and the amber attention chip count. */
 function waitingUserQuestions() {

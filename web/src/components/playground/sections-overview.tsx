@@ -40,6 +40,7 @@ import {
   PlaygroundMemoryCorrectionMessage,
   PlaygroundMemoryLockBrokenMessage,
   PlaygroundMemoryGuardMessage,
+  PlaygroundDiskSpaceMessage,
   PlaygroundBatchReportMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundModelSwitchedMessage,
@@ -784,6 +785,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />
+          </Card>
+          <Card label="Disk space: a machine is filling up">
+            <PlaygroundDiskSpaceMessage />
           </Card>
           <Card label="Memory correction: a note this session read was corrected">
             <PlaygroundMemoryCorrectionMessage />

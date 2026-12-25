@@ -494,6 +494,25 @@ their session's process tree (daemons whose parent exited, such as a `tmux`
 server) and commands run with `sudo`, which the node may not kill, are covered
 only by the OOM score.
 
+
+## When a disk fills up
+
+Every 5 minutes the coordinator asks each connected machine how much room is
+left on the disk that holds its `~/.companion` folder:
+
+- **Below 20% (or 200 GB, whichever is less), or full within a day at the pace
+  of the last 6 hours:** a leader gets a message with the folders that grew most
+  in the last 24 hours. It is the leader whose sessions were most active on that
+  machine that day. Making room is its job; Takode deletes nothing.
+- **Below 10% (or 100 GB):** the leader hears again, and the user's phone gets an
+  alert, after quiet mode if that is on. Without any leader, the phone gets the
+  first warning too.
+
+Each warning comes once, and again only after the disk recovered for at least 12
+hours after it. What was said is kept in `~/.companion/disk-space-warnings.json`,
+so a restart does not repeat it. Only the production server watches; the code is
+`web/server/disk-space-watch.ts`.
+
 ## CPUs kept free for the server
 
 On the coordinator's own Linux machine, everything Takode starts for sessions

@@ -372,6 +372,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `perf-tracer.ts` — Lightweight performance tracing utilities.
   - `pushover.ts` — Push notification delivery.
   - `traffic-stats.ts` / `usage-limits.ts` — Traffic analytics and the account's reported usage limits.
+  - `disk-space-watch.ts` — Asks every machine for its free disk space and tells the leader most active there (and below 10% the user's phone) before it is full; it deletes nothing.
   - `sleep-inhibitor.ts` — Prevents OS sleep during active sessions.
   - `ripgrep.ts` — Finds the ripgrep binary that server-side file search (`routes/filesystem.ts`) runs.
   - `migration.ts` — The `takode export` / `takode import` archives.
