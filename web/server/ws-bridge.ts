@@ -1,3 +1,4 @@
+import { syncBoardQuestTitles } from "./bridge/board-quest-titles.js";
 import { noteHistoryEdited } from "../shared/thread-history-index.js";
 import { asksAnAgent } from "../shared/session-audience.js";
 import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-switches.js";
@@ -994,6 +995,10 @@ export class WsBridge {
     message: Extract<BrowserIncomingMessage, { type: "user_message" }>,
   ): boolean {
     return this.syncedProjections.promoteLeaderThreadTabForMessageAttention(sessionId, message);
+  }
+
+  syncBoardQuestTitles(quests: readonly { questId: string; title: string }[]): void {
+    syncBoardQuestTitles(this.sessions.values(), quests, this.getWorkBoardStateDeps());
   }
 
   invalidateLeaderThreadTabsForSessionQuestState(sessionId: string): number {

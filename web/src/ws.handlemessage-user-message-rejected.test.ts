@@ -47,7 +47,10 @@ class MockWebSocket {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   url: string;
-  send = vi.fn();
+  /** The connection itself is alive: pings are answered, whatever happens to a message. */
+  send = vi.fn((raw: string) => {
+    if (JSON.parse(raw).type === "ping") this.onmessage?.({ data: JSON.stringify({ type: "pong" }) });
+  });
   close = vi.fn();
 
   constructor(url: string) {

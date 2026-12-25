@@ -737,7 +737,11 @@ export function handleBrowserProtocolMessage(
     return true;
   }
 
-  if ((msg as { type: string }).type === "ping") return true;
+  if ((msg as { type: string }).type === "ping") {
+    // The browser can't see protocol pings: without an answer it can't tell a dead connection from a quiet one.
+    if (ws) sendToBrowser(ws, { type: "pong" });
+    return true;
+  }
   if (isArchivedReadOnlySession(session, deps)) return true;
 
   if (msg.type === "leader_thread_tabs_update" && isObsoleteLeaderThreadTabOperation(msg.operation)) {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../api.js";
 import { applySessionNotifications, type NotificationStatusSnapshot } from "../notification-status.js";
+import { noteDetailRead } from "../list-freshness.js";
 import { useStore } from "../store.js";
 import {
   getGlobalMutedNeedsInputEntries,
@@ -9,12 +10,16 @@ import {
   isLeaderDirected,
   type GlobalNeedsInputState,
 } from "../utils/global-needs-input.js";
+import { liveRequest } from "../utils/live-request.js";
 
 interface NeedsInputFetchRequest {
   key: string;
   sessionId: string;
   status: NotificationStatusSnapshot;
 }
+
+/** A read that failed, or was dropped as the page came back, is tried again after this. */
+const RETRY_MS = 1_000;
 
 /** Session keys whose notifications were already requested, shared by every hook instance. */
 const fetchedNeedsInputKeys = new Set<string>();
@@ -36,21 +41,24 @@ export function useGlobalNeedsInputEntries() {
   const mutedEntries = useMemo(() => getGlobalMutedNeedsInputEntries(state), [state]);
   const fetchRequests = useMemo(() => needsInputFetchRequests(state), [state]);
 
+  const [retries, setRetries] = useState(0);
   useEffect(() => {
     for (const request of fetchRequests) {
       if (fetchedNeedsInputKeys.has(request.key)) continue;
       fetchedNeedsInputKeys.add(request.key);
-      api
-        // What the user can still see: results in closed tabs or covered by an earlier read are left
-        // out, as in every count, so old hidden results never come back as unread.
-        .getSessionNotifications(request.sessionId, { visible: true })
+      noteDetailRead(request.sessionId, true);
+      // What the user can still see: results in closed tabs or covered by an earlier read are left
+      // out, as in every count, so old hidden results never come back as unread.
+      liveRequest((signal) => api.getSessionNotifications(request.sessionId, { visible: true, signal }))
         .then((notifications) => applySessionNotifications(request.sessionId, notifications, request.status))
         .catch((error) => {
           console.warn("Failed to load global needs-input notifications", error);
           fetchedNeedsInputKeys.delete(request.key);
-        });
+          setTimeout(() => setRetries((count) => count + 1), RETRY_MS);
+        })
+        .finally(() => noteDetailRead(request.sessionId, false));
     }
-  }, [fetchRequests]);
+  }, [fetchRequests, retries]);
 
   return { entries, mutedEntries, sdkSessions };
 }

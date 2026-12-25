@@ -227,7 +227,7 @@ const events = [
     .object({
       ...base,
       k: z.literal("slow"),
-      what: z.enum(["thread", "longtask"]),
+      what: z.enum(["thread", "longtask", "list"]),
       ms: count,
       thread: id.optional(),
     })

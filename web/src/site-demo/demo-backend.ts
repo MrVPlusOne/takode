@@ -442,6 +442,9 @@ export class DemoBackend {
     const message = JSON.parse(raw) as { type: string } & Record<string, unknown>;
     const view = socket.view;
     switch (message.type) {
+      case "ping":
+        socket.deliver({ type: "pong" });
+        break;
       case "session_subscribe": {
         const initial = message.initial_thread_window as
           | { thread_key: string; section_item_count: number; visible_item_count: number }

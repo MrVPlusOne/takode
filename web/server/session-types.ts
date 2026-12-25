@@ -1242,6 +1242,8 @@ export type BrowserIncomingMessageBase =
       cache_hit?: boolean;
     }
   /** A leader thread's status changed: its new status, or null when it was cleared. */
+  /** Answers the browser's `ping`: the connection still carries messages. */
+  | { type: "pong" }
   | { type: "leader_thread_status"; thread_key: string; status: LeaderThreadStatus | null }
   | {
       type: "leader_projection_snapshot";

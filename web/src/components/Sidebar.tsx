@@ -49,7 +49,8 @@ import {
   SIDEBAR_SESSION_POLL_INTERVAL_MS,
   SIDEBAR_SESSION_STALE_REFRESH_MS,
 } from "../session-list-hydration.js";
-
+import { noteSessionListRead } from "../list-freshness.js";
+import { liveRequest } from "../utils/live-request.js";
 import { buildSidebarVisibleSessions } from "../utils/sidebar-visible-sessions.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
 import { buildReviewerByParent } from "../utils/reviewer-by-parent.js";
@@ -173,7 +174,9 @@ export function Sidebar({
         try {
           const requestSequence = beginActiveSessionListRequest();
           const live = syncedProjectionsLive();
-          const changed = await api.pollActiveSessions(live ? listEtag : null, { socketProjections: live });
+          const changed = await liveRequest((signal) =>
+            api.pollActiveSessions(live ? listEtag : null, { socketProjections: live, signal }),
+          );
           if (active && changed) {
             listEtag = changed.etag;
             hydrateSessionList(changed.sessions, {
@@ -181,6 +184,7 @@ export function Sidebar({
               activeSnapshotRequestSequence: requestSequence,
             });
           }
+          noteSessionListRead(now, { full: !live });
         } catch (e) {
           console.warn("[sidebar] session poll failed:", e);
         } finally {
@@ -195,16 +199,24 @@ export function Sidebar({
       refreshSessionList(false);
     }
 
+    // What changed while the page was away shows now, not at the next poll; a read from before was dropped.
+    function refreshOnReturn() {
+      if (document.visibilityState === "hidden") return;
+      void (refreshInFlight ?? Promise.resolve()).then(() => {
+        if (active) return refreshSessionList(true);
+      });
+    }
+
     const interval = setInterval(() => refreshSessionList(true), SIDEBAR_SESSION_POLL_INTERVAL_MS);
     window.addEventListener("focus", refreshIfVisibleAndStale);
     window.addEventListener("pageshow", refreshIfVisibleAndStale);
-    document.addEventListener("visibilitychange", refreshIfVisibleAndStale);
+    document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       active = false;
       clearInterval(interval);
       window.removeEventListener("focus", refreshIfVisibleAndStale);
       window.removeEventListener("pageshow", refreshIfVisibleAndStale);
-      document.removeEventListener("visibilitychange", refreshIfVisibleAndStale);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
     };
   }, []);
 

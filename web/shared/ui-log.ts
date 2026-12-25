@@ -299,7 +299,7 @@ export interface UiViewEvent extends UiLogEventBase {
 /** Something was slow. */
 export interface UiSlowEvent extends UiLogEventBase {
   k: "slow";
-  what: "thread" | "longtask";
+  what: "thread" | "longtask" | "list";
   ms: number;
   thread?: string;
 }

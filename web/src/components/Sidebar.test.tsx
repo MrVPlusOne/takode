@@ -77,7 +77,8 @@ const mockApi = {
 vi.mock("../api.js", () => ({
   api: {
     listSessions: (...args: unknown[]) => mockApi.listSessions(...args),
-    pollActiveSessions: (etag: string | null, options?: { socketProjections?: boolean }) =>
+    // The signal is left out: only that a read can be dropped matters here, not how it is asked for.
+    pollActiveSessions: (etag: string | null, { signal: _signal, ...options }: Record<string, unknown> = {}) =>
       mockApi.pollActiveSessions(etag, options),
     listArchivedSessionsPage: (...args: unknown[]) => mockApi.listArchivedSessionsPage(...args),
     getArchivedSessionsSummary: (...args: unknown[]) => mockApi.getArchivedSessionsSummary(...args),
@@ -398,6 +399,28 @@ describe("Sidebar", { timeout: 10000 }, () => {
       expect(mockApi.pollActiveSessions.mock.calls.at(-1)).toEqual([null, { socketProjections: false }]);
     } finally {
       mockSyncedProjectionsLive.mockReturnValue(false);
+      vi.useRealTimers();
+    }
+  });
+
+  // On the phone the poll that went out before sleep never answered, and no other followed it.
+  it("reads the list again as the page comes back, whatever became of the read before", async () => {
+    vi.useFakeTimers();
+    const listed = [makeSdkSession("s1")];
+    mockApi.pollActiveSessions.mockReturnValueOnce(new Promise(() => {}));
+    mockApi.pollActiveSessions.mockResolvedValueOnce({ sessions: listed, etag: 'W/"now"' });
+    try {
+      render(<Sidebar />);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      const calls = mockApi.pollActiveSessions.mock.calls.length;
+      expect(mockState.setSdkSessions).not.toHaveBeenCalled();
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mockApi.pollActiveSessions.mock.calls).toHaveLength(calls + 1);
+      expect(mockState.setSdkSessions).toHaveBeenCalledWith(listed);
+    } finally {
       vi.useRealTimers();
     }
   });

@@ -14,6 +14,8 @@ import { parseThreadStatusMarkerLine } from "../shared/thread-status-marker.js";
 import { removeBoardRows, upsertBoardRow } from "./bridge/board-watchdog-controller.js";
 import { notifyUser } from "./bridge/session-notification-controller.js";
 import { recordLeaderThreadStatusMarkers } from "./bridge/thread-routing-reminder.js";
+import type { QuestmasterTask } from "./quest-types.js";
+import { broadcastQuestUpdate } from "./routes/quest-helpers.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import { getWorkBoardStateDeps } from "./ws-bridge-deps.js";
 import { WsBridge, type SocketData } from "./ws-bridge.js";
@@ -375,6 +377,55 @@ describe("WsBridge leader thread tabs synchronized projection", () => {
       tabs: [expect.objectContaining({ threadKey: "q-1", active: false, sourceLeaderSessionId: null })],
     });
     expect(projectionMessages(unrelatedSocket)).toEqual([]);
+  });
+
+  // The user saw a quest's old name in the Threads list while its thread showed the new one: the tabs
+  // take the board row's copy of the title, which a rename left as it was.
+  it("gives a renamed quest its new title in every leader's tabs and on their boards", async () => {
+    const bridge = new WsBridge();
+    const leader = bridge.getOrCreateSession("leader-rename");
+    leader.state.isOrchestrator = true;
+    const row = (questId: string, title: string) => ({
+      questId,
+      title,
+      status: "WORKING",
+      createdAt: 20,
+      updatedAt: 20,
+    });
+    leader.board.set("q-1", row("q-1", "Three first cuts"));
+    leader.completedBoard.set("q-2", { ...row("q-2", "Old film"), completedAt: 30 });
+    const socket = browserSocket(leader.id);
+    leader.browserSockets.add(socket);
+    await subscribe(bridge, socket, leader.id);
+    const before = projectionMessages(socket, "synced_projection_snapshot")[0]!
+      .value as LeaderThreadTabsProjectionValue;
+    const titles = (value: LeaderThreadTabsProjectionValue) =>
+      Object.fromEntries(value.tabs.map((tab) => [tab.threadKey, tab.title]));
+    expect(titles(before)).toMatchObject({ "q-1": "Three first cuts" });
+    socket.send.mockClear();
+
+    broadcastQuestUpdate(bridge, { questId: "q-1", title: "And you? A short film", version: 1 } as QuestmasterTask);
+    await bridge.getSyncedProjectionController().flushForTest();
+    const after = applyProjectionMessages(before, projectionMessages(socket));
+    expect(titles(after)).toMatchObject({ "q-1": "And you? A short film" });
+    expect(leader.board.get("q-1")).toMatchObject({ title: "And you? A short film", updatedAt: 20 });
+
+    // At startup, quests renamed before are caught up, finished ones too; a matching title changes nothing.
+    socket.send.mockClear();
+    bridge.syncBoardQuestTitles([{ questId: "q-2", title: "New film" }]);
+    expect(leader.completedBoard.get("q-2")?.title).toBe("New film");
+    socket.send.mockClear();
+    bridge.syncBoardQuestTitles([{ questId: "q-2", title: "New film" }]);
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+
+  it("answers a browser's ping, so it can tell a dead connection from a quiet one", async () => {
+    const bridge = new WsBridge();
+    const session = bridge.getOrCreateSession("pinged");
+    const socket = browserSocket(session.id);
+    session.browserSockets.add(socket);
+    await bridge.handleBrowserMessage(socket, JSON.stringify({ type: "ping" }));
+    expect(messages(socket)).toEqual([{ type: "pong" }]);
   });
 
   it("keeps historical leader subscribers on the current quest run through rework, Memory, and completion", async () => {

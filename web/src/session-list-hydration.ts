@@ -15,6 +15,8 @@ import {
   type AnySyncedProjectionDescriptor,
 } from "../shared/synced-projection-registry.js";
 import { syncedProjectionEntryId, type SyncedProjectionSubscriptionIdentity } from "../shared/synced-projection.js";
+import { noteSessionListRead } from "./list-freshness.js";
+import { liveRequest } from "./utils/live-request.js";
 import { getSyncedProjectionValue, hasSyncedProjectionValue } from "./store-synced-projections.js";
 
 export const ACTIVE_SESSION_METADATA_STALE_REFRESH_MS = 3 * 60_000;
@@ -189,7 +191,10 @@ export function installActiveSessionMetadataRefreshListeners(): () => void {
 
   const refreshIfVisible = (options: ActiveSessionMetadataRefreshOptions = {}) => {
     if (document.visibilityState === "hidden") return;
-    void refreshActiveSessionMetadata({ includeTreeGroups: true, ...options });
+    // A read from before the page went away is dropped (`liveRequest`), so a new one follows it.
+    void (activeSessionMetadataRefreshInFlight ?? Promise.resolve()).then(() =>
+      refreshActiveSessionMetadata({ includeTreeGroups: true, ...options }),
+    );
   };
 
   const handleVisibilityChange = () => {
@@ -375,8 +380,10 @@ function hydrateSessionDerivedMetadata(store: ReturnType<typeof useStore.getStat
 async function runActiveSessionMetadataRefresh(options: ActiveSessionMetadataRefreshOptions): Promise<void> {
   try {
     const requestSequence = beginActiveSessionListRequest();
-    const list = await api.listSessions({ includeArchived: false });
+    const sentAt = Date.now();
+    const list = await liveRequest((signal) => api.listSessions({ includeArchived: false, signal }));
     hydrateSessionList(list, { preserveMissingArchived: true, activeSnapshotRequestSequence: requestSequence });
+    noteSessionListRead(sentAt, { full: true });
   } catch (error) {
     console.warn("[sessions] active metadata refresh failed:", error);
   }

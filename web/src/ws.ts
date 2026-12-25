@@ -5,6 +5,8 @@ import { useStore } from "./store.js";
 import { observedThreadMonitorResultId } from "./utils/thread-monitoring.js";
 import type { BrowserIncomingMessage, BrowserOutgoingMessage, McpServerConfig, SdkSessionInfo } from "./types.js";
 import { pendingUserUploadMessage } from "./utils/pending-user-upload-message.js";
+import { setConnectionDoubt } from "./list-freshness.js";
+import { dropLiveRequests } from "./utils/live-request.js";
 import { createWsTransport } from "./ws-transport.js";
 import { createWsMessageHandler, resolveSessionFilePath } from "./ws-handlers.js";
 import { HISTORY_WINDOW_SECTION_TURN_COUNT, HISTORY_WINDOW_VISIBLE_SECTION_COUNT } from "../shared/history-window.js";
@@ -200,6 +202,7 @@ const transport = createWsTransport({
   getSideViews,
   getSyncedProjectionSubscriptions,
   getKnownSnapshotParts: heldSnapshotParts,
+  onConnectionDead: dropLiveRequests,
   onConnecting: (sessionId, retry) => {
     const store = useStore.getState();
     // The subscribe carries this view's window request (All Threads' is its history
@@ -399,6 +402,11 @@ export function syncedProjectionsLive(): boolean {
   return carrierSessionId !== null && transport.syncedProjectionsLive(carrierSessionId);
 }
 
+setConnectionDoubt(() => {
+  const carrierSessionId = useStore.getState().currentSessionId;
+  return carrierSessionId === null ? null : transport.projectionsInDoubtSince(carrierSessionId);
+});
+
 export function sendVsCodeSelectionUpdate(
   update: Extract<BrowserOutgoingMessage, { type: "vscode_selection_update" }>,
 ): boolean {
@@ -451,11 +459,9 @@ function ensureActiveSessionConnection(options?: { forceReconnect?: boolean }) {
     return;
   }
 
-  if (socketState === WebSocket.OPEN || socketState === WebSocket.CONNECTING) {
-    return;
-  }
-
-  connectSession(currentSessionId);
+  if (socketState === null) connectSession(currentSessionId);
+  // An open one may have died while the page was away.
+  else transport.checkConnection(currentSessionId);
 }
 
 // ── Page visibility/mobile resume: recover from background-stale sockets ──

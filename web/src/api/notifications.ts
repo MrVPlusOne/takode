@@ -4,11 +4,12 @@ import { observedThreadMonitorResultId } from "../utils/thread-monitoring.js";
 
 const BASE = "/api";
 
-async function request<T>(path: string, body?: object): Promise<T> {
+async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -18,7 +19,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
 }
 
 const post = <T>(path: string, body: object = {}) => request<T>(path, body);
-const get = <T>(path: string) => request<T>(path);
+const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, undefined, signal);
 
 /** Session notification endpoints: resolving, muting, snoozing and answering needs-input prompts. */
 export const notificationApi = {
@@ -69,9 +70,15 @@ export const notificationApi = {
    * `visible` returns only what the browser's own list holds: read results and closed tabs left out.
    * `ids` returns only those notifications.
    */
-  getSessionNotifications: (sessionId: string, options: { visible?: boolean; ids?: readonly string[] } = {}) => {
+  getSessionNotifications: (
+    sessionId: string,
+    options: { visible?: boolean; ids?: readonly string[]; signal?: AbortSignal } = {},
+  ) => {
     const query = options.visible ? "?visible=1" : options.ids ? `?ids=${options.ids.join(",")}` : "";
-    return get<SessionNotification[]>(`/sessions/${encodeURIComponent(sessionId)}/notifications${query}`);
+    return get<SessionNotification[]>(
+      `/sessions/${encodeURIComponent(sessionId)}/notifications${query}`,
+      options.signal,
+    );
   },
 
   getNotificationReplies: (sessionId: string, notifId: string) =>

@@ -299,7 +299,8 @@ await bootstrapQuestStore({
   logError: (message) => serverLog.error(message),
 });
 // Leader tabs mark side quests from the message each quest was filed from.
-questSources.record(await listQuests());
+const questsAtStart = await listQuests();
+questSources.record(questsAtStart);
 const serverId = getServerId();
 const serverSlug = getServerSlug();
 const codexSidecarRegistry = new CodexSidecarRegistry({ port, serverId });
@@ -694,6 +695,7 @@ const recoveryDirectory = join(sessionStore.directory, HISTORY_RECOVERY_DIRECTOR
 await runRequestedHistoryRecovery(sessionStore.directory, recoveryDirectory, (message) => serverLog.info(message));
 await launcher.restoreFromDisk();
 await wsBridge.restoreFromDisk();
+wsBridge.syncBoardQuestTitles(questsAtStart);
 await startSlackConversationWatch({
   statePath: join(homedir(), ".companion", "slack-watch", `${serverId}.json`),
   openReader: openClaudeSlackReader,

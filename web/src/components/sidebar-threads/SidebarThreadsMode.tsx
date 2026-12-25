@@ -6,6 +6,7 @@ import { useNextAttention } from "../../hooks/useNextAttention.js";
 import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
 import { useStore } from "../../store.js";
 import { homeComposerDraftKey } from "../../draft-sync-bridge.js";
+import { useListCatchingUp } from "../../list-freshness.js";
 import { useLeadersThreads } from "../../utils/leader-threads.js";
 import { useCancelledQuestIds } from "../../utils/cancelled-quests.js";
 import {
@@ -484,7 +485,12 @@ export function SidebarThreadsMode({
           id: "threads",
           title: "Threads",
           defaultWeight: 3,
-          ...(threadsFolded ? { meta: <AttentionCountMeta /> } : {}),
+          meta: (
+            <>
+              {threadsFolded && <AttentionCountMeta />}
+              <CatchingUpNote />
+            </>
+          ),
           // On the phone the other sessions start folded, so sessions being created show here.
           children: desktop ? (
             threads
@@ -519,6 +525,21 @@ export function SidebarThreadsMode({
         },
       ]}
     />
+  );
+}
+
+/** Says that the list is from before the page was away or lost its connection, while the current one is on its way. */
+function CatchingUpNote() {
+  if (!useListCatchingUp()) return null;
+  return (
+    <span
+      role="status"
+      className="ml-1 truncate font-normal normal-case tracking-normal text-cc-muted"
+      title="This list may be out of date: Takode is reading the current one from the server."
+      data-testid="list-catching-up"
+    >
+      Catching up…
+    </span>
   );
 }
 

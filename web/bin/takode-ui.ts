@@ -295,6 +295,7 @@ function describeStep(event: UiLogEvent): string {
         ? `on screen: ${event.controls.length} named controls`
         : `on screen changed: ${[...(event.add ?? []).map((name) => `+${name}`), ...(event.drop ?? []).map((name) => `-${name}`)].join(" ")}`;
     case "slow":
+      if (event.what === "list") return `Threads list was behind the server for ${event.ms} ms`;
       return `${event.what === "thread" ? `thread switch${event.thread ? ` to ${event.thread}` : ""}` : "long task"} ${event.ms} ms`;
     case "cost":
       return `recorder cost ${event.ms} ms in ${event.calls} handlers (max ${event.max} ms), ${event.bytes} bytes uploaded`;

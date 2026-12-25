@@ -28,6 +28,7 @@ export function recordQuestSource(wsBridge: WsBridge, quest: QuestmasterTask): v
  */
 export function broadcastQuestUpdate(wsBridge: WsBridge, quest?: QuestmasterTask): void {
   void wsBridge.leaderWaits?.refresh();
+  if (quest) wsBridge.syncBoardQuestTitles?.([quest]);
   wsBridge.broadcastGlobal({
     type: "quest_list_updated",
     ...(quest

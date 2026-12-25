@@ -89,7 +89,7 @@ describe("session list hydration", () => {
 
     await refreshActiveSessionMetadata({ force: true, includeTreeGroups: true });
 
-    expect(mockApi.listSessions).toHaveBeenCalledWith({ includeArchived: false });
+    expect(mockApi.listSessions).toHaveBeenCalledWith(expect.objectContaining({ includeArchived: false }));
     expect(useStore.getState().sdkSessions.map((session) => session.sessionId)).toEqual(["active", "archived"]);
     expect(
       getSyncedProjectionValue(useStore.getState(), LEADER_THREAD_TABS_PROJECTION, "active")?.tabs.map(
@@ -153,16 +153,17 @@ describe("session list hydration", () => {
     await flushPromises();
 
     expect(mockApi.listSessions).toHaveBeenCalledTimes(1);
-    expect(mockApi.listSessions).toHaveBeenLastCalledWith({ includeArchived: false });
+    expect(mockApi.listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ includeArchived: false }));
 
     mockApi.listSessions.mockResolvedValueOnce([makeSdkSession("restored")]);
     const event = new Event("pageshow") as PageTransitionEvent;
     Object.defineProperty(event, "persisted", { value: true });
     window.dispatchEvent(event);
-    await flushPromises();
 
+    await vi.waitFor(() =>
+      expect(useStore.getState().sdkSessions.map((session) => session.sessionId)).toEqual(["restored"]),
+    );
     expect(mockApi.listSessions).toHaveBeenCalledTimes(2);
-    expect(useStore.getState().sdkSessions.map((session) => session.sessionId)).toEqual(["restored"]);
     cleanup();
   });
 

@@ -4,7 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 const mockGetSessionNotifications = vi.fn(async (_sessionId: string, _options?: unknown): Promise<any[]> => []);
 vi.mock("../api.js", () => ({
   api: {
-    getSessionNotifications: (sessionId: string, options?: unknown) => mockGetSessionNotifications(sessionId, options),
+    getSessionNotifications: (sessionId: string, { signal: _signal, ...options }: { signal?: AbortSignal }) =>
+      mockGetSessionNotifications(sessionId, options),
   },
 }));
 
@@ -28,6 +29,26 @@ describe("useGlobalNeedsInputEntries", () => {
     });
     renderHook(() => useGlobalNeedsInputEntries());
     await waitFor(() => expect(mockGetSessionNotifications).toHaveBeenCalledWith("leader", { visible: true }));
+  });
+
+  // The user's phone kept a leader's new result out of the list for minutes: the read that brings it
+  // went out over a dying connection, and nothing asked again until the leader's next change.
+  it("asks again when a read was lost as the page came back", async () => {
+    mockGetSessionNotifications.mockReturnValueOnce(new Promise(() => {}));
+    mockGetSessionNotifications.mockResolvedValueOnce([
+      { id: "n-9", category: "needs-input", summary: "Which cover?", timestamp: 1, messageId: "m9" },
+    ]);
+    useStore.setState({
+      sdkSessions: [
+        { sessionId: "lost", createdAt: 1, notificationUrgency: "needs-input", activeNotificationCount: 1 } as any,
+      ],
+    });
+    const { result } = renderHook(() => useGlobalNeedsInputEntries());
+    await waitFor(() => expect(mockGetSessionNotifications).toHaveBeenCalledTimes(1));
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(result.current.entries.map((entry) => entry.notification.id)).toEqual(["n-9"]), {
+      timeout: 3000,
+    });
   });
 
   // Session summaries only carry counts; the hook loads the prompts themselves so

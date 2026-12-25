@@ -26,8 +26,21 @@ import {
   type SyncedProjectionSubscriptionIdentity,
 } from "../shared/synced-projection.js";
 
-/** Heartbeat interval — send a ping every 30s to keep the connection alive */
-const HEARTBEAT_INTERVAL_MS = 30_000;
+/** How often the page asks the server for a sign of life (`checkConnection`). */
+const HEARTBEAT_INTERVAL_MS = 10_000;
+/** No answer for this long and the connection is dead, though the browser may call it open for minutes. */
+const REPLY_TIMEOUT_MS = 5_000;
+/** The same on coming back to the page, where a phone's connection is often gone. */
+const RETURN_REPLY_TIMEOUT_MS = 2_500;
+/** A timer that fires this late means the page was asleep or busy, so an answer had no chance to be read. */
+const LATE_TIMER_MS = 1_000;
+/** An answer usually takes well under this; past it the connection is in doubt. */
+const REPLY_IN_DOUBT_MS = 1_000;
+/** A connection attempt that takes longer is started anew: on a waking phone one hung for 46 s. */
+const CONNECT_TIMEOUT_MS = 10_000;
+/** A connection that lasted this long and dropped is worth trying again at once. */
+const SETTLED_CONNECTION_MS = 5_000;
+const QUICK_RECONNECT_DELAY_MS = 250;
 /** Max reconnect delay — exponential backoff caps at 30s */
 const MAX_RECONNECT_DELAY_MS = 30_000;
 /** Base reconnect delay */
@@ -81,6 +94,8 @@ type SequencedIncomingMessage = BrowserIncomingMessage & {
 };
 
 export interface WsTransportCallbacks {
+  /** A connection turned out to carry nothing; requests sent meanwhile are likely lost too. */
+  onConnectionDead?: () => void;
   hasLocalMessages: (sessionId: string) => boolean;
   getKnownFrozenCount: (sessionId: string) => number;
   getKnownFrozenHash: (sessionId: string) => string | undefined;
@@ -110,6 +125,8 @@ export interface WsTransportCallbacks {
 export interface WsTransport {
   connectSession: (sessionId: string) => void;
   reconnectSession: (sessionId: string) => void;
+  /** On coming back to the page: finds out whether the connection survived, and reconnects at once if not. */
+  checkConnection: (sessionId: string) => void;
   disconnectSession: (sessionId: string) => void;
   disconnectAll: () => void;
   connectAllSessions: (sessions: SdkSessionInfo[]) => void;
@@ -120,6 +137,8 @@ export interface WsTransport {
   refreshSyncedProjectionSubscriptions: (sessionId: string) => boolean;
   /** Whether this session's open socket has every projection the current session list needs, acknowledged and live. */
   syncedProjectionsLive: (sessionId: string) => boolean;
+  /** Since when updates of the synced projections may be missing, or null while they arrive live. */
+  projectionsInDoubtSince: (sessionId: string) => number | null;
   requestSyncedProjectionResync: (carrierSessionId: string, projection: string, key: string) => boolean;
   hasPendingSyncedProjectionResync: (carrierSessionId: string, projection: string, key: string) => boolean;
   resolveSyncedProjectionResync: (carrierSessionId: string, projection: string, key: string) => void;
@@ -144,6 +163,10 @@ function getLastSeqStorageKey(sessionId: string): string {
   return `companion:last-seq:${sessionId}`;
 }
 
+function pageHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
 function syncedProjectionSubscriptionInventorySignature(
   subscriptions: readonly SyncedProjectionSubscription[],
 ): string {
@@ -162,6 +185,14 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
   const sockets = new Map<string, WebSocket>();
   const reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const reconnectAttempts = new Map<string, number>();
+  /** Since when a session's connection is unanswered, lost or still catching up (`projectionsInDoubtSince`). */
+  const inDoubtSince = new Map<string, number>();
+  const connectStartedAt = new WeakMap<WebSocket, number>();
+  /** Pings the server has not answered yet, by session. */
+  const awaitedReplies = new Map<
+    string,
+    { askedAt: number; extend: () => void; timer: ReturnType<typeof setTimeout> }
+  >();
   const heartbeatIntervals = new Map<string, ReturnType<typeof setInterval>>();
   const heartbeatOwners = new Map<string, WebSocket>();
   const lastSeqBySession = new Map<string, number>();
@@ -404,6 +435,8 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
 
   function syncedProjectionsLive(sessionId: string): boolean {
     if (!isSocketSendable(sockets.get(sessionId))) return false;
+    const awaited = awaitedReplies.get(sessionId);
+    if (awaited && Date.now() - awaited.askedAt > REPLY_IN_DOUBT_MS) return false;
     if (pendingSyncedProjectionSubscriptionAcks.has(sessionId) || partialSyncedProjectionAcks.has(sessionId))
       return false;
     const desired = callbacks.getSyncedProjectionSubscriptions?.(sessionId);
@@ -411,6 +444,11 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       desired !== undefined &&
       syncedProjectionSubscriptionSignatures.get(sessionId) === syncedProjectionSubscriptionInventorySignature(desired)
     );
+  }
+
+  function projectionsInDoubtSince(sessionId: string): number | null {
+    if (!awaitedReplies.has(sessionId) && syncedProjectionsLive(sessionId)) inDoubtSince.delete(sessionId);
+    return inDoubtSince.get(sessionId) ?? null;
   }
 
   function sendSessionSubscribe(sessionId: string, forceFullHistory = false): boolean {
@@ -587,13 +625,14 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     callbacks.onMessage(sessionId, message, { source: "live" });
   }
 
-  function scheduleReconnect(sessionId: string): void {
+  function scheduleReconnect(sessionId: string, wasSettled: boolean): void {
     if (reconnectTimers.has(sessionId)) return;
     const attempts = reconnectAttempts.get(sessionId) || 0;
-    const backoff = Math.min(BASE_RECONNECT_DELAY_MS * Math.pow(2, attempts), MAX_RECONNECT_DELAY_MS);
-    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-    const delay = hidden ? HIDDEN_RECONNECT_DELAY_MS : backoff;
-    reconnectAttempts.set(sessionId, attempts + 1);
+    const backoff = wasSettled
+      ? QUICK_RECONNECT_DELAY_MS
+      : Math.min(BASE_RECONNECT_DELAY_MS * Math.pow(2, attempts), MAX_RECONNECT_DELAY_MS);
+    const delay = pageHidden() ? HIDDEN_RECONNECT_DELAY_MS : backoff;
+    reconnectAttempts.set(sessionId, wasSettled ? 0 : attempts + 1);
     const timer = setTimeout(() => {
       reconnectTimers.delete(sessionId);
       if (callbacks.shouldReconnect && !callbacks.shouldReconnect(sessionId)) {
@@ -626,6 +665,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
 
     if (ws && currentWs === ws) {
       sockets.delete(sessionId);
+      stopAwaitingReply(sessionId);
     }
     if (!targetWs || currentWs === ws) {
       browserLoadDiagnostics.close(sessionId);
@@ -635,6 +675,52 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       pendingSyncedProjectionSubscriptionAcks.delete(sessionId);
     }
     return ws;
+  }
+
+  function stopAwaitingReply(sessionId: string): void {
+    clearTimeout(awaitedReplies.get(sessionId)?.timer);
+    awaitedReplies.delete(sessionId);
+  }
+
+  /**
+   * Asks the server to answer. Only the answer ends the wait: what else arrives may have been on its
+   * way before the connection died, or be a long message the answer queues behind, so it extends it.
+   */
+  function awaitReply(sessionId: string, ws: WebSocket, timeoutMs: number): void {
+    if (projectionsInDoubtSince(sessionId) === null) inDoubtSince.set(sessionId, Date.now());
+    clearTimeout(awaitedReplies.get(sessionId)?.timer);
+    let dueAt = 0;
+    const onDue = () => {
+      if (sockets.get(sessionId) !== ws) return;
+      stopAwaitingReply(sessionId);
+      if (Date.now() - dueAt > LATE_TIMER_MS) awaitReply(sessionId, ws, timeoutMs);
+      else if (!pageHidden()) {
+        callbacks.onConnectionDead?.();
+        reconnectSession(sessionId);
+      }
+    };
+    const wait = () => {
+      dueAt = Date.now() + timeoutMs;
+      return setTimeout(onDue, timeoutMs);
+    };
+    const awaited = {
+      askedAt: Date.now(),
+      timer: wait(),
+      extend: () => {
+        clearTimeout(awaited.timer);
+        awaited.timer = wait();
+      },
+    };
+    awaitedReplies.set(sessionId, awaited);
+    ws.send(JSON.stringify({ type: "ping" }));
+  }
+
+  function checkConnection(sessionId: string): void {
+    const ws = sockets.get(sessionId);
+    if (ws?.readyState === WebSocket.CONNECTING) {
+      if (Date.now() - (connectStartedAt.get(ws) ?? 0) > RETURN_REPLY_TIMEOUT_MS) reconnectSession(sessionId);
+    } else if (ws && isSocketSendable(ws)) awaitReply(sessionId, ws, RETURN_REPLY_TIMEOUT_MS);
+    else connectSession(sessionId);
   }
 
   function connectSession(sessionId: string): void {
@@ -658,7 +744,14 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     // A reused socket may still deliver the previous session's messages; this
     // session's stream starts with its session_init.
     let awaitingSwitchedSessionInit = reused !== null;
+    let openedAt: number | null = null;
     sockets.set(sessionId, ws);
+    const connectTimer = setTimeout(() => {
+      if (sockets.get(sessionId) !== ws || ws.readyState !== WebSocket.CONNECTING || pageHidden()) return;
+      callbacks.onConnectionDead?.();
+      reconnectSession(sessionId);
+    }, CONNECT_TIMEOUT_MS);
+    connectStartedAt.set(ws, Date.now());
     browserLoadDiagnostics.connect(sessionId, (message) => {
       if (sockets.get(sessionId) !== ws || !isSocketSendable(ws)) return false;
       ws.send(JSON.stringify(message));
@@ -666,6 +759,8 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     });
 
     const handleOpen = () => {
+      clearTimeout(connectTimer);
+      openedAt = Date.now();
       if (sockets.get(sessionId) !== ws) {
         intentionalCloseSockets.add(ws);
         ws.close();
@@ -686,9 +781,9 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       }
 
       const hb = setInterval(() => {
-        if (sockets.get(sessionId) === ws && isSocketSendable(ws)) {
-          ws.send(JSON.stringify({ type: "ping" }));
-        }
+        if (sockets.get(sessionId) !== ws || !isSocketSendable(ws)) return;
+        if (pageHidden()) ws.send(JSON.stringify({ type: "ping" }));
+        else if (!awaitedReplies.has(sessionId)) awaitReply(sessionId, ws, REPLY_TIMEOUT_MS);
       }, HEARTBEAT_INTERVAL_MS);
       heartbeatIntervals.set(sessionId, hb);
       heartbeatOwners.set(sessionId, ws);
@@ -705,6 +800,11 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
         const parseStartedAt = perfNow();
         const data = JSON.parse(event.data) as SequencedIncomingMessage;
         const parsedAt = perfNow();
+        if (data.type === "pong") {
+          stopAwaitingReply(sessionId);
+          return;
+        }
+        awaitedReplies.get(sessionId)?.extend();
         if (awaitingSwitchedSessionInit) {
           if (data.type !== "session_init" || data.session?.session_id !== sessionId) return;
           awaitingSwitchedSessionInit = false;
@@ -772,6 +872,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     };
 
     ws.onclose = () => {
+      clearTimeout(connectTimer);
       const ownsSessionSocket = sockets.get(sessionId) === ws;
       flushPendingSeqStorage(sessionId);
       clearSocketState(sessionId, ws);
@@ -780,10 +881,11 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       recordConnectionCycle(sessionId, "close");
       if (suppressCloseHandling) return;
       if (intentionalCloseSockets.has(ws)) return;
+      if (!inDoubtSince.has(sessionId)) inDoubtSince.set(sessionId, Date.now());
       callbacks.onDisconnected?.(sessionId);
       // The server closes app connections when it revokes logins; ask whether this browser was signed out.
       void checkLogin();
-      scheduleReconnect(sessionId);
+      scheduleReconnect(sessionId, openedAt !== null && Date.now() - openedAt >= SETTLED_CONNECTION_MS);
     };
 
     ws.onerror = () => {
@@ -844,6 +946,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     flushPendingSeqState(sessionId);
     clearFrontendPerfSessionCorrelations(sessionId);
     reconnectAttempts.delete(sessionId);
+    inDoubtSince.delete(sessionId);
     const ws = clearSocketState(sessionId);
     if (!ws) return;
     if (ws.readyState === WebSocket.OPEN) {
@@ -1041,6 +1144,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
   return {
     connectSession,
     reconnectSession,
+    checkConnection,
     disconnectSession,
     disconnectAll,
     connectAllSessions,
@@ -1050,6 +1154,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     requestFullHistorySync,
     refreshSyncedProjectionSubscriptions,
     syncedProjectionsLive,
+    projectionsInDoubtSince,
     requestSyncedProjectionResync,
     hasPendingSyncedProjectionResync,
     resolveSyncedProjectionResync,
