@@ -67,6 +67,7 @@ import {
   downloadFileLink,
   fileLinkDownload,
   resolvedFileTarget,
+  savesInSafari,
   savesThroughPage,
   savesThroughShareSheet,
   ShareNeedsTapError,
@@ -75,7 +76,6 @@ import {
   type FileLinkActionTarget,
   type FileLinkResolveResponse,
 } from "../api/file-link-actions.js";
-import { MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
 import { wrapSpacedFileLinkDestinations } from "../utils/markdown-file-link-destinations.js";
 import { separateLazyLines } from "../utils/markdown-lazy-lines.js";
 import { REMARK_GFM_OPTIONS } from "../utils/markdown-syntax.js";
@@ -1418,14 +1418,12 @@ function FileMarkdownLink({
     if (fileInfo?.exists && fileInfo.isFile) {
       const size = fileInfo.size ?? 0;
       const shares = savesThroughShareSheet();
-      const tooLarge = shares && size > MAX_PAGE_SAVE_BYTES;
       const saveTarget = resolvedFileTarget(fileInfo, actionTarget.sessionId);
-      const verb = shares ? "Save" : "Download";
       items.push({
-        label: tooLarge ? `${verb}: over 500 MB` : verb,
-        disabled: tooLarge,
+        label: shares ? "Save" : "Download",
         onClick: () => {
-          // This takes a while; the viewer shows how far it is.
+          // The viewer shows how far a longer one is, and has the link to Safari for what a phone can't save itself.
+          if (savesInSafari(size)) return openFileViewer(saveTarget);
           if (savesThroughPage(saveTarget) && size > MAX_UNSEEN_SAVE_BYTES)
             return openFileViewer({ ...saveTarget, save: true });
           downloadFileLink(saveTarget).catch((error: unknown) => {

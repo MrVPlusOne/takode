@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setUiLogSink } from "../utils/ui-log-sink.js";
 import { ShareNeedsTapError, downloadFileLink, nameForType, savesThroughShareSheet } from "./file-link-actions.js";
 
 /**
@@ -97,9 +98,39 @@ describe("downloadFileLink", () => {
     await downloadFileLink(target);
     expect(requested).toHaveLength(1);
     expect(share).toHaveBeenCalledTimes(2);
+  });
 
-    share.mockRejectedValueOnce(new DOMException("closed", "AbortError"));
-    await expect(downloadFileLink(target)).resolves.toBeUndefined();
+  // WebKit rejects with an AbortError both when the user closes the share sheet and when it could not
+  // read the file to open it. The second used to pass for the first, so Save did nothing at all.
+  it("tells a share sheet the user closed from one that never opened", async () => {
+    const events: unknown[] = [];
+    setUiLogSink((event) => events.push(event));
+    const now = vi.spyOn(Date, "now");
+    const target = { path: "/media/film.mp4", isRelative: false };
+    const abortAfter = (ms: number, message: string) => {
+      now.mockReturnValue(1_000);
+      share.mockImplementationOnce(async () => {
+        now.mockReturnValue(1_000 + ms);
+        throw new DOMException(message, "AbortError");
+      });
+    };
+    try {
+      abortAfter(4_000, "Abort due to cancellation of share.");
+      await expect(downloadFileLink(target)).resolves.toBeUndefined();
+      abortAfter(4_000, "Abort due to error while reading files.");
+      await expect(downloadFileLink(target)).rejects.toThrow(/did not open.*reading files/);
+      // Nobody closes a sheet this fast.
+      abortAfter(50, "Abort due to cancellation of share.");
+      await expect(downloadFileLink(target)).rejects.toThrow(/did not open/);
+      expect(events).toMatchObject([
+        { k: "save", what: "closed", ms: 4_000 },
+        { k: "save", what: "failed", ms: 4_000, reason: "AbortError: Abort due to error while reading files." },
+        { k: "save", what: "failed", ms: 50 },
+      ]);
+    } finally {
+      setUiLogSink(null);
+      now.mockRestore();
+    }
   });
 });
 

@@ -51,11 +51,15 @@ const FILES: Record<string, string> = {
   "/home/coder/run.py": "print('hi')",
   "/data/model.bin": "",
   "/media/clip.mp4": "",
+  "/media/long.mp4": "",
   "/media/voice.m4a": "",
 };
 
 /** Sizes the resolver reports where a file's text stands in for much larger content. */
-const SIZES: Record<string, number> = { "/data/model.bin": 200 * 1024 * 1024 };
+const SIZES: Record<string, number> = {
+  "/data/model.bin": 200 * 1024 * 1024,
+  "/media/long.mp4": 124 * 1024 * 1024,
+};
 
 function popstateOnce(): Promise<void> {
   return new Promise((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
@@ -296,6 +300,52 @@ describe("FileViewer", () => {
     act(() => closeFileViewers());
     expect(signal.aborted).toBe(true);
     play.mockRestore();
+  });
+
+  // The Home Screen app's share sheet never opens for a large film, so Safari downloads it: a link,
+  // since only a tap may leave the app, to a page that needs no login.
+  it("sends a large film to Safari from the iPhone's Home Screen app", async () => {
+    const play = stubPlay(async () => {});
+    mockSavesThroughShareSheet.mockReturnValue(true);
+    Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ path: "/file-save/token" }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(<FileViewerHost />);
+      act(() => openFileViewer({ path: "/media/long.mp4", isRelative: false, sessionId: "s1" }));
+      const viewer = await screen.findByRole("dialog", { name: "long.mp4" });
+      const link = await within(viewer).findByRole("link", { name: "Save in Safari" });
+      expect(link.getAttribute("href")).toBe(`x-safari-${location.origin}/file-save/token`);
+      expect(fetchMock.mock.calls[0]).toEqual([
+        "/api/fs/file-link/save-page?path=%2Fmedia%2Flong.mp4&isRelative=0&sessionId=s1",
+        { method: "POST" },
+      ]);
+      expect(within(viewer).queryByRole("button", { name: /Save/ })).toBeNull();
+      // iOS says nothing when it doesn't open the link, so the viewer does, with the plain link to paste.
+      vi.useFakeTimers();
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+      expect(within(viewer).queryByRole("alert")).toBeNull();
+      act(() => vi.advanceTimersByTime(2_000));
+      vi.useRealTimers();
+      expect(within(viewer).getByRole("alert").textContent).toContain("Safari did not open");
+      expect(within(viewer).getByRole("button", { name: "Copy link" })).toBeTruthy();
+      act(() => closeFileViewers());
+
+      // A smaller one goes through the share sheet; when that fails, the viewer says so and offers Safari.
+      mockDownloadFileLink.mockRejectedValueOnce(new Error("The phone's share sheet did not open (AbortError)"));
+      act(() => openFileViewer({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" }));
+      const small = await screen.findByRole("dialog", { name: "clip.mp4" });
+      fireEvent.click(await within(small).findByRole("button", { name: "Save to Photos" }));
+      const alert = await within(small).findByRole("alert");
+      expect(alert.textContent).toContain("Not saved. The phone's share sheet did not open");
+      expect(await within(alert).findByRole("link", { name: "Save in Safari" })).toBeTruthy();
+      act(() => closeFileViewers());
+    } finally {
+      Reflect.deleteProperty(navigator, "standalone");
+      vi.unstubAllGlobals();
+      play.mockRestore();
+    }
   });
 
   // A Markdown file has what report cards have: Download (the file itself, from its machine) and

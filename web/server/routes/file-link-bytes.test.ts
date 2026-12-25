@@ -26,13 +26,14 @@ describe("file-link bytes: media and download", () => {
   let agent: HostAgent;
   let dir: string;
   let routes: Hono;
+  let revokeAll: () => void;
 
   const url = (kind: "media" | "download", path: string, options: { remote?: boolean; v?: string } = {}) =>
     `/api/fs/file-link/${kind}?path=${encodeURIComponent(path)}&isRelative=0&sessionId=${options.remote ? "remote" : "local"}${
       options.v ? `&v=${options.v}` : ""
     }`;
   const get = async (address: string, range?: string) =>
-    new Hono().route("/api", routes).request(address, range ? { headers: { Range: range } } : {});
+    routes.request(address, range ? { headers: { Range: range } } : {});
 
   beforeEach(async () => {
     dir = await realpath(await mkdtemp(join(tmpdir(), "file-link-bytes-")));
@@ -49,10 +50,10 @@ describe("file-link bytes: media and download", () => {
     await vi.waitFor(() => expect(manager.status(hostId).online).toBe(true));
     const session = (host_id?: string) => ({ state: { cwd: dir, repo_root: dir, is_worktree: false, host_id } });
     const sessions: Record<string, unknown> = { local: session(), remote: session(hostId) };
-    routes = createFileLinkBytesRoutes(
+    ({ routes, revokeAll } = createFileLinkBytesRoutes(
       { getSession: (id: string) => sessions[id] } as unknown as RouteContext["wsBridge"],
       { hostName: async () => "devbox" },
-    );
+    ));
   });
 
   afterEach(async () => {
@@ -75,7 +76,7 @@ describe("file-link bytes: media and download", () => {
     const file = join(dir, "film.mp4");
     await writeFile(file, Buffer.alloc(3 * MB, "a"));
     const app = new Hono();
-    app.route("/api", routes);
+    app.route("/", routes);
     app.use("/api/*", cors());
     app.use("/api/*", compressApiJson);
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
@@ -97,7 +98,7 @@ describe("file-link bytes: media and download", () => {
 
   it("is mounted ahead of the API's middleware", async () => {
     const source = await readFile(new URL("../index.ts", import.meta.url), "utf-8");
-    const mounted = source.indexOf('app.route("/api", createFileLinkBytesRoutes(');
+    const mounted = source.indexOf('app.route("/", fileLinkBytes.routes)');
     expect(mounted).toBeGreaterThan(-1);
     expect(mounted).toBeLessThan(source.indexOf('app.use("/api/*"'));
   });
@@ -138,9 +139,9 @@ describe("file-link bytes: media and download", () => {
     await utimes(file, 1_700_000_100, 1_700_000_100);
     expect((await get(url("media", file, { v }))).headers.get("cache-control")).toBe("private, no-store");
     // Parts kept of the old version must not be joined with parts of the new one.
-    const joined = await new Hono()
-      .route("/api", routes)
-      .request(url("media", file, { v }), { headers: { Range: "bytes=2-5", "If-Range": kept.headers.get("etag")! } });
+    const joined = await routes.request(url("media", file, { v }), {
+      headers: { Range: "bytes=2-5", "If-Range": kept.headers.get("etag")! },
+    });
     expect(joined.status).toBe(200);
   });
 
@@ -214,6 +215,49 @@ describe("file-link bytes: media and download", () => {
     const response = await get(url("media", join(dir, "film.mp4"), { remote: true }));
     expect(response.status).toBe(503);
     expect(await response.text()).toBe("The file is on devbox, which is offline.");
+  });
+
+  // The iPhone's Home Screen app hands large files to Safari, which has no login of its own: the
+  // page's address is the credential, for this one file, until it expires or logins are revoked.
+  it("serves a page that downloads one file without a login, until logins are revoked", async () => {
+    const file = join(dir, "比火还老的东西.mp4");
+    await writeFile(file, "0123456789");
+    const mint = (path: string) =>
+      routes.request(`/api/fs/file-link/save-page?path=${encodeURIComponent(path)}&isRelative=0`, { method: "POST" });
+    expect((await mint(join(dir, "gone.mp4"))).status).toBe(404);
+    const { path } = (await (await mint(file)).json()) as { path: string };
+    // Outside the paths the login gate protects.
+    expect(path).toMatch(/^\/file-save\/[0-9a-f-]{36}$/);
+
+    const page = await get(path);
+    expect(page.status).toBe(200);
+    const text = await page.text();
+    expect(text).toContain("比火还老的东西.mp4");
+    expect(text).toContain(`href="${path}/file"`);
+    expect(text).toContain("Save Video");
+
+    // Written again since: the download is the file as it is now.
+    await writeFile(file, "a longer film");
+    const saved = await get(`${path}/file`);
+    expect(saved.headers.get("content-disposition")).toContain("attachment");
+    expect(await saved.text()).toBe("a longer film");
+    expect((await get(`${path}/file`, "bytes=2-7")).status).toBe(206);
+
+    revokeAll();
+    expect((await get(path)).status).toBe(404);
+    expect((await get(`${path}/file`)).status).toBe(404);
+  });
+
+  // A file's name goes into the page as text.
+  it("escapes the file's name on its page", async () => {
+    const file = join(dir, "<b>&.txt");
+    await writeFile(file, "x");
+    const minted = await routes.request(`/api/fs/file-link/save-page?path=${encodeURIComponent(file)}&isRelative=0`, {
+      method: "POST",
+    });
+    const text = await (await get(((await minted.json()) as { path: string }).path)).text();
+    expect(text).toContain("&lt;b&gt;&amp;.txt");
+    expect(text).not.toContain("<b>&");
   });
 
   // Kept parts of remote files clear themselves: what nobody used for days, then the longest unused.

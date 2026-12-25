@@ -340,6 +340,18 @@ export interface UiMediaEvent extends UiLogEventBase {
   code?: number;
 }
 
+/** How saving a file on a phone went: through its share sheet, or in Safari. */
+export interface UiSaveEvent extends UiLogEventBase {
+  k: "save";
+  /** Shared or saved, closed by the user, refused until another tap, handed to Safari, or never opened. */
+  what: "shared" | "closed" | "needs-tap" | "safari" | "failed";
+  /** Since it was asked for, and the file's size in bytes. */
+  ms: number;
+  size: number;
+  /** The browser's own error, which names no file. */
+  reason?: string;
+}
+
 /** The user marked a moment here. */
 export interface UiMarkEvent extends UiLogEventBase {
   k: "mark";
@@ -359,6 +371,7 @@ export type UiLogEvent =
   | UiPopupEvent
   | UiVoiceEvent
   | UiMediaEvent
+  | UiSaveEvent
   | UiViewEvent
   | UiSlowEvent
   | UiCostEvent

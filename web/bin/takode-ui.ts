@@ -274,6 +274,8 @@ function describeStep(event: UiLogEvent): string {
     }
     case "voice":
       return `voice input ${event.phase}`;
+    case "save":
+      return `saving a ${(event.size / (1024 * 1024)).toFixed(1)} MB file on a phone: ${event.what} after ${event.ms} ms${event.reason ? ` (${event.reason})` : ""}`;
     case "media": {
       const errors: Record<number, string> = { 2: "network", 3: "decoding", 4: "not supported" };
       const what = event.what === "blocked" ? "waits for a press on play" : event.what;

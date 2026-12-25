@@ -12,13 +12,15 @@ import {
   readFileLinkText,
   resolveFileLinkAction,
   resolvedFileTarget,
+  safariSaveUrl,
+  savesInSafari,
   savesThroughShareSheet,
   type FileLinkActionTarget,
   type FileLinkFolderEntry,
   type FileLinkResolveResponse,
   type SaveOptions,
 } from "../api/file-link-actions.js";
-import { fileLinkVersion, MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
+import { fileLinkVersion } from "../../shared/file-link-download.js";
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
 import { useFileMachine } from "../remote-hosts.js";
 import { MarkdownContent } from "./MarkdownContent.js";
@@ -27,8 +29,9 @@ import { SECONDARY_VIEWER_LAYER_CLASS, useSecondaryViewTarget } from "../utils/s
 import { backdropClickProps } from "../utils/backdrop-click.js";
 import { highlightCode, inferLanguageFromPath, splitHighlightedHtmlByLine } from "../utils/syntax-highlighting.js";
 import { editorOpenFor } from "../utils/editor-open.js";
-import { isTouchDevice } from "../utils/mobile.js";
+import { isIosHomeScreenApp, isTouchDevice } from "../utils/mobile.js";
 import { writeClipboardText } from "../utils/copy-utils.js";
+import { recordUiLogEvent } from "../utils/ui-log-sink.js";
 import { exportContent, type ExportFormat } from "../utils/artifact-export.js";
 import { DownloadButton, useCardExport } from "./CardMoreMenu.js";
 import { isSaving, saveLabel, useSaveToDevice } from "./SaveFileButton.js";
@@ -349,6 +352,7 @@ function ViewerHeader({
             title={editorOpen.kind === "unavailable" ? editorOpen.reason : undefined}
           >
             <HeaderButton
+              testId="open-file-in-editor"
               label={editorOpen.label}
               disabled={editorOpen.kind === "unavailable"}
               onClick={() => {
@@ -445,16 +449,99 @@ function FileDownloadButton({
     return <DownloadButton items={saveItems(["markdown", "pdf", "png", "html"], { flat: true })} task={task} />;
   }
   if (!savesThroughShareSheet()) return <FileDownload save={download} startNow={save} />;
+  const target = resolvedFileTarget(info, sessionId);
+  if (savesInSafari(info.size)) return <SafariSaveLink target={target} className={HEADER_BUTTON_CLASS} />;
   const type = fileLinkMediaType(name)?.mimeType;
   return (
     <ShareSaveButton
       save={download}
+      target={target}
       toPhotos={type === "video/mp4" || type === "video/quicktime"}
-      tooLarge={(info.size ?? 0) > MAX_PAGE_SAVE_BYTES}
       startNow={save}
     />
   );
 }
+
+/**
+ * Opens a page in Safari that downloads the file: from the iPhone's Home Screen app, the way to save
+ * what its share sheet can't take. A real link, since only a tap may leave the app.
+ */
+function SafariSaveLink({ target, className }: { target: FileLinkActionTarget; className: string }) {
+  const [link, setLink] = useState<{ url: string } | { error: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [stayed, setStayed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { path, sessionId, size = 0 } = target;
+  // Leaving for Safari hides the page; iOS says nothing when it doesn't open the link.
+  const checkLeft = () => {
+    const tappedAt = Date.now();
+    setStayed(false);
+    setTimeout(() => {
+      const left = document.visibilityState === "hidden" || Date.now() - tappedAt > 2 * SAFARI_OPENS_WITHIN_MS;
+      setStayed(!left);
+      const what = left ? "safari" : "failed";
+      const reason = left ? {} : { reason: "Safari did not open" };
+      recordUiLogEvent({ k: "save", t: Date.now(), what, ms: Date.now() - tappedAt, size, ...reason });
+    }, SAFARI_OPENS_WITHIN_MS);
+  };
+  useEffect(() => {
+    let cancelled = false;
+    setLink(null);
+    safariSaveUrl({ path, isRelative: false, sessionId }).then(
+      (url) => !cancelled && setLink({ url }),
+      (error: unknown) => !cancelled && setLink({ error: error instanceof Error ? error.message : String(error) }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [path, sessionId, attempt]);
+  if (link && "error" in link) {
+    return (
+      <button
+        type="button"
+        className={className}
+        onClick={() => setAttempt((count) => count + 1)}
+        title={link.error}
+        data-testid="retry-safari-link"
+      >
+        Safari link failed: retry
+      </button>
+    );
+  }
+  return (
+    <span className="relative inline-flex">
+      <a
+        href={link?.url}
+        aria-disabled={!link || undefined}
+        onClick={() => link && checkLeft()}
+        className={`${className} inline-flex items-center ${link ? "" : "opacity-60"}`}
+        data-testid="save-in-safari"
+      >
+        Save in Safari
+      </a>
+      {stayed && link && (
+        <span role="alert" className={SAVE_NOTICE_CLASS}>
+          <span className="block">Safari did not open. Copy the link and paste it into Safari.</span>
+          <button
+            type="button"
+            className={HEADER_BUTTON_CLASS}
+            onClick={() =>
+              void writeClipboardText(link.url.replace(/^x-safari-/, "")).then(
+                () => setCopied(true),
+                (error: unknown) => setLink({ error: String(error) }),
+              )
+            }
+            data-testid="copy-safari-link"
+          >
+            {copied ? "Copied" : "Copy link"}
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const SAFARI_OPENS_WITHIN_MS = 2_000;
 
 /** Download on a desktop: the browser's own, or another machine's file fetched here with its progress beside the button. */
 function FileDownload({
@@ -486,40 +573,54 @@ function FileDownload({
  */
 function ShareSaveButton({
   save,
+  target,
   toPhotos,
-  tooLarge,
   startNow = false,
 }: {
   save: (options: SaveOptions) => Promise<void>;
+  target: FileLinkActionTarget;
   /** A video the phone's Photos app takes. */
   toPhotos: boolean;
-  tooLarge: boolean;
   startNow?: boolean;
 }) {
   const { state, run } = useSaveToDevice(save);
   useEffect(() => {
-    if (startNow && !tooLarge) run();
+    if (startNow) run();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const label = tooLarge ? "Too large (over 500 MB)" : saveLabel(state, toPhotos ? "Save to Photos" : "Save");
+  const error = typeof state === "object" && "error" in state ? state.error : null;
   return (
-    <span title={typeof state === "object" && "error" in state ? state.error : undefined}>
+    <span className="relative">
       <HeaderButton
-        label={label}
-        disabled={tooLarge || isSaving(state)}
-        onClick={() => {
-          if (!tooLarge) run();
-        }}
+        testId="save-on-phone"
+        label={saveLabel(state, toPhotos ? "Save to Photos" : "Save")}
+        disabled={isSaving(state)}
+        onClick={run}
       />
+      {error && (
+        <span role="alert" className={SAVE_NOTICE_CLASS}>
+          <span className="block">Not saved. {error}</span>
+          {isIosHomeScreenApp() && <SafariSaveLink target={target} className={HEADER_BUTTON_CLASS} />}
+        </span>
+      )}
     </span>
   );
 }
 
+const SAVE_NOTICE_CLASS =
+  "absolute right-0 top-full z-20 mt-1 block w-64 max-w-[calc(100vw-4rem)] space-y-2 rounded-md border border-cc-error/40 bg-cc-card p-2.5 text-xs text-cc-error shadow-md";
+
+const HEADER_BUTTON_CLASS =
+  "h-8 rounded-lg border border-cc-border px-2.5 text-xs text-cc-fg transition-colors cursor-pointer hover:bg-cc-hover";
+
 function HeaderButton({
   label,
+  testId,
   disabled = false,
   onClick,
 }: {
   label: string;
+  /** Names the button in the UI log. */
+  testId: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -527,6 +628,7 @@ function HeaderButton({
     <button
       type="button"
       onClick={onClick}
+      data-testid={testId}
       // aria-disabled rather than disabled, so the explaining tooltip still shows on hover.
       aria-disabled={disabled || undefined}
       className={`h-8 rounded-lg border border-cc-border px-2.5 text-xs transition-colors ${

@@ -1,3 +1,4 @@
+import { isIosHomeScreenApp } from "../utils/mobile.js";
 import { useEffect, useRef } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { create } from "zustand";
@@ -17,15 +18,6 @@ interface InAppPage {
 }
 
 const useOpenPage = create<{ page: InAppPage | null }>(() => ({ page: null }));
-
-/**
- * Whether Takode runs as an iPhone or iPad Home Screen app. Such an app has no tabs, address bar
- * or back button, so a page on Takode's own origin opened "in a new tab" replaces the whole app
- * and leaves no way back short of quitting it. Other origins open in iOS's own browser sheet.
- */
-export function isIosHomeScreenApp(): boolean {
-  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
 
 /** Show a page from Takode's origin in a sheet above the app, with a Close button. */
 export function openInAppPage(url: string, label: string): void {

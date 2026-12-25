@@ -1457,7 +1457,8 @@ const hostName = async (id: string) => (await hostRegistry.get(id))?.name;
 const filePreview = createFileLinkBrowserRoutes(wsBridge, { hostName });
 app.route("/", filePreview.routes);
 // Ahead of the API's middleware, which would break their byte ranges (see the module).
-app.route("/api", createFileLinkBytesRoutes(wsBridge, { hostName }));
+const fileLinkBytes = createFileLinkBytesRoutes(wsBridge, { hostName });
+app.route("/", fileLinkBytes.routes);
 app.use("/api/*", cors());
 app.use("/api/*", compressApiJson);
 // Browser and terminal sockets authenticate only at upgrade, so revoking logins closes them;
@@ -1470,6 +1471,7 @@ app.route(
     onLoginsRevoked: () => {
       for (const ws of appSockets) ws.close(4401, "Login changed");
       filePreview.revokeAll();
+      fileLinkBytes.revokeAll();
     },
   }),
 );

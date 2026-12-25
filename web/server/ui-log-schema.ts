@@ -142,6 +142,16 @@ const events = [
   z
     .object({
       ...base,
+      k: z.literal("save"),
+      what: z.enum(["shared", "closed", "needs-tap", "safari", "failed"]),
+      ms: count,
+      size: count,
+      reason: z.string().max(160).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
       k: z.literal("order"),
       list: name,
       shown: z.array(z.object({ item: id, lane: name }).strict()).max(200),

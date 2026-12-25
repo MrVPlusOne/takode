@@ -1,7 +1,8 @@
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
-import { fileLinkVersion, MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
+import { fileLinkVersion, MAX_PAGE_SAVE_BYTES, MAX_SHARE_SHEET_BYTES } from "../../shared/file-link-download.js";
 import { saveFile, saveUrl } from "../utils/artifact-export.js";
-import { isTouchDevice } from "../utils/mobile.js";
+import { isIosHomeScreenApp, isTouchDevice } from "../utils/mobile.js";
+import { recordUiLogEvent } from "../utils/ui-log-sink.js";
 
 const BASE = "/api";
 
@@ -170,7 +171,20 @@ export interface SaveableFile {
  * another machine's file, whose length the browser's own download could not show.
  */
 export function savesThroughPage({ size = 0, remote = false }: { size?: number; remote?: boolean }): boolean {
-  return savesThroughShareSheet() || (remote && size <= MAX_PAGE_SAVE_BYTES);
+  return savesThroughShareSheet() ? size <= MAX_SHARE_SHEET_BYTES : remote && size <= MAX_PAGE_SAVE_BYTES;
+}
+
+/** Whether a file is too large for the share sheet in the Home Screen app, so Safari downloads it (`safariSaveUrl`). */
+export function savesInSafari(size = 0): boolean {
+  return isIosHomeScreenApp() && size > MAX_SHARE_SHEET_BYTES;
+}
+
+/** A link that opens a page in Safari, outside the Home Screen app, which downloads the file. */
+export async function safariSaveUrl(target: FileLinkActionTarget): Promise<string> {
+  const response = await fetch(`${BASE}/fs/file-link/save-page?${fileLinkParams(target)}`, { method: "POST" });
+  if (!response.ok) throw new Error((await response.text()) || `Request failed with status ${response.status}`);
+  const { path } = (await response.json()) as { path: string };
+  return `x-safari-${location.origin}${path}`;
 }
 
 /** A linked file as saved: its original bytes, read on the machine that holds the session's files. */
@@ -206,7 +220,7 @@ export interface SaveOptions {
 /**
  * Save a file to the device the browser runs on: through the share sheet on phones (see
  * `savesThroughShareSheet`), else as a download. Rejects with `ShareNeedsTapError` when the share
- * sheet needs another tap; closing the sheet is not an error.
+ * sheet needs another tap, and says what went wrong when it didn't open; closing it is not an error.
  */
 export async function saveFileToDevice(saved: SaveableFile, options: SaveOptions = {}): Promise<void> {
   const { url, name } = saved;
@@ -217,14 +231,38 @@ export async function saveFileToDevice(saved: SaveableFile, options: SaveOptions
     file = new File([await fetchBlob(saved, options)], name, { type: shareTypeFor(name) });
     sharedFile = { url, file };
   }
+  const askedAt = Date.now();
+  const log = (what: "shared" | "closed" | "needs-tap" | "failed", error?: unknown) =>
+    recordUiLogEvent({
+      k: "save",
+      t: Date.now(),
+      what,
+      ms: Date.now() - askedAt,
+      size: file.size,
+      ...(error ? { reason: String(error).slice(0, 160) } : {}),
+    });
   try {
     await navigator.share({ files: [file] });
+    log("shared");
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return;
-    if (error instanceof DOMException && error.name === "NotAllowedError") throw new ShareNeedsTapError();
-    throw error;
+    if (error instanceof DOMException && error.name === "NotAllowedError") {
+      log("needs-tap", error);
+      throw new ShareNeedsTapError();
+    }
+    // WebKit calls it an abort both when the user closes the sheet and when it could not open it.
+    const closed =
+      error instanceof DOMException &&
+      error.name === "AbortError" &&
+      !/reading files/i.test(error.message) &&
+      Date.now() - askedAt >= MIN_SHEET_MS;
+    log(closed ? "closed" : "failed", error);
+    if (closed) return;
+    throw new Error(`The phone's share sheet did not open (${error instanceof Error ? error.message : String(error)})`);
   }
 }
+
+/** Nobody closes a share sheet sooner than this, so an earlier end means it never opened. */
+const MIN_SHEET_MS = 700;
 
 /**
  * The file's bytes, with progress. XMLHttpRequest rather than a streamed fetch: the browser collects
