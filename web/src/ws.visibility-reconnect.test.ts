@@ -178,7 +178,7 @@ describe("visibility reconnect", () => {
     document.dispatchEvent(new Event("visibilitychange"));
 
     expect(MockWebSocket.instances).toHaveLength(1);
-    expect(MockWebSocket.instances[0]?.url).toBe("ws://localhost:3456/ws/browser/s2");
+    expect(MockWebSocket.instances[0]?.url).toBe("ws://localhost:3456/ws/browser/s2?packed=1");
   });
 
   it("reconnects the current session when resume finds a closed socket still tracked", () => {
@@ -197,7 +197,7 @@ describe("visibility reconnect", () => {
     document.dispatchEvent(new Event("visibilitychange"));
 
     expect(MockWebSocket.instances).toHaveLength(2);
-    expect(MockWebSocket.instances[1]?.url).toBe("ws://localhost:3456/ws/browser/s1");
+    expect(MockWebSocket.instances[1]?.url).toBe("ws://localhost:3456/ws/browser/s1?packed=1");
   });
 
   it("force-refreshes the current session after a long hidden interval", () => {
@@ -226,7 +226,7 @@ describe("visibility reconnect", () => {
     expect(firstSocket.close).toHaveBeenCalled();
     expect(MockWebSocket.instances.length).toBeGreaterThan(1);
     expect(MockWebSocket.instances.at(-1)).not.toBe(firstSocket);
-    expect(MockWebSocket.instances.at(-1)?.url).toBe("ws://localhost:3456/ws/browser/s1");
+    expect(MockWebSocket.instances.at(-1)?.url).toBe("ws://localhost:3456/ws/browser/s1?packed=1");
   });
 
   it("keeps the replacement socket tracked when the old intentional close arrives late", () => {

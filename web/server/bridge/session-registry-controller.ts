@@ -69,6 +69,7 @@ export {
   clearActionAttentionIfNoNotifications,
   clearAttentionAndMarkRead,
   getNotificationStatusSnapshot,
+  getBrowserSessionNotifications,
   getUserVisibleSessionNotifications,
   markAllNotificationsDone,
   markAllNotificationsDoneBySessionId,

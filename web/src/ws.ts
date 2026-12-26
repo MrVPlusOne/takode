@@ -373,6 +373,11 @@ function watchUnconfirmedSend(sessionId: string, clientMsgId: string, resent: bo
     // A closed or reconnecting socket sends it again on its own subscribe; none means the session
     // was left, and it goes out when it is opened again.
     if (transport.getSocketState(sessionId) !== WebSocket.OPEN) return;
+    // The answer waits behind what the server is still sending.
+    if (transport.isDelivering(sessionId)) {
+      watchUnconfirmedSend(sessionId, clientMsgId, resent);
+      return;
+    }
     if (!resent) {
       transport.reconnectSession(sessionId);
       return;
@@ -400,6 +405,12 @@ export function refreshSyncedProjectionSubscriptions(sessionId?: string | null):
 export function syncedProjectionsLive(): boolean {
   const carrierSessionId = useStore.getState().currentSessionId;
   return carrierSessionId !== null && transport.syncedProjectionsLive(carrierSessionId);
+}
+
+/** Whether the selected session's socket is still bringing the server's current state. */
+export function connectionDelivering(): boolean {
+  const carrierSessionId = useStore.getState().currentSessionId;
+  return carrierSessionId !== null && transport.isDelivering(carrierSessionId);
 }
 
 setConnectionDoubt(() => {

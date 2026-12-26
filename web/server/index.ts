@@ -1637,6 +1637,7 @@ function handleRequest(listener: "main" | "hosts") {
               ...(wsRoute.kind === "browser"
                 ? {
                     browserClientPlatform: classifyBrowserClientPlatform(req.headers.get("user-agent")),
+                    packed: wsRoute.packed,
                   }
                 : {}),
             };

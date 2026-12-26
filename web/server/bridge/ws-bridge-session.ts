@@ -47,6 +47,8 @@ export interface BrowserSocketData {
   kind: "browser";
   sessionId: string;
   browserClientPlatform?: import("./browser-connection-diagnostics.js").BrowserClientPlatform;
+  /** The browser unpacks larger messages (`shared/packed-messages.ts`). */
+  packed?: boolean;
   subscribed?: boolean;
   lastAckSeq?: number;
 }

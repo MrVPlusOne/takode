@@ -143,7 +143,31 @@ describe("a connection that died without closing", () => {
     expect(MockWebSocket.instances).toHaveLength(1);
     vi.advanceTimersByTime(1_000);
     expect(MockWebSocket.instances).toHaveLength(2);
+    // The new connection opened and the old one still says nothing.
+    lastWs.onopen!(new Event("open"));
     expect(alive.close).toHaveBeenCalled();
+    expect(lastWs.close).not.toHaveBeenCalled();
+    expect(lastWs.send.mock.calls.map(([raw]) => JSON.parse(raw).type)).toContain("session_subscribe");
+  });
+
+  // On a plane's Wi-Fi the connection was cut every 15 seconds in the middle of the first download, and
+  // each new one began it again: the page never finished loading.
+  it("is kept when it was only slow: whatever arrives drops the second connection", () => {
+    const slow = connected();
+    vi.advanceTimersByTime(15_500);
+    expect(MockWebSocket.instances).toHaveLength(2);
+    const second = lastWs;
+    // One frame of a large message: the page can't read it yet, but the connection works.
+    slow.onmessage!({ data: new Uint8Array([1, 120, 156]).buffer } as never);
+    expect(second.close).toHaveBeenCalled();
+    second.onopen!(new Event("open"));
+    expect(slow.close).not.toHaveBeenCalled();
+    // While frames keep coming, nothing is replaced.
+    for (let i = 0; i < 20; i++) {
+      vi.advanceTimersByTime(3_000);
+      slow.onmessage!({ data: new Uint8Array([1, 0]).buffer } as never);
+    }
+    expect(MockWebSocket.instances).toHaveLength(2);
   });
 
   it("is noticed in use by the next heartbeat", () => {
@@ -173,6 +197,12 @@ describe("a connection that died without closing", () => {
     expect(MockWebSocket.instances).toHaveLength(1);
     vi.advanceTimersByTime(1_500);
     expect(MockWebSocket.instances).toHaveLength(2);
+    // Whichever opens first is used: here the first one after all.
+    const [first, second] = MockWebSocket.instances;
+    first!.readyState = MockWebSocket.OPEN;
+    first!.onopen!(new Event("open"));
+    expect(second!.close).toHaveBeenCalled();
+    expect(first!.close).not.toHaveBeenCalled();
   });
 
   // A phone closes the connection right after waking; the usual two seconds of backoff kept the list old.

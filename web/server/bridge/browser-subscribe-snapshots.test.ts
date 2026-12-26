@@ -163,8 +163,8 @@ describe("subscribe snapshot parts the browser already holds", () => {
     (leader as any).notifications.unshift({
       id: "n-0",
       category: "needs-input",
-      summary: "Old",
-      timestamp: 0,
+      summary: "Earlier",
+      timestamp: Date.now() - 60_000,
       done: true,
     });
     const first = socket();
@@ -199,6 +199,38 @@ describe("subscribe snapshot parts the browser already holds", () => {
       removed: [],
     });
     expect(changed).not.toHaveProperty("attentionRecordsDelta");
+  });
+
+  // A busy leader's lists held its conversation back for half a minute on a plane's Wi-Fi.
+  it("sends a browser holding nothing the recent entries first, and the older ones with the state snapshot", () => {
+    const leader = session();
+    const old = Date.now() - 30 * 24 * 60 * 60_000;
+    const settled = { resolvedAt: old, updatedAt: old };
+    (leader as any).notifications = [
+      { id: "n-old", category: "needs-input", summary: "Answered long ago", timestamp: old, done: true, doneAt: old },
+      { id: "n-read", category: "review", unreadReason: "answer", timestamp: old, done: true, doneAt: old },
+      { id: "n-open", category: "needs-input", summary: "Still open", timestamp: old, done: false },
+    ];
+    (leader as any).attentionRecords = [
+      { id: "a-old", ...settled },
+      { id: "a-open", updatedAt: old },
+    ];
+
+    const ws = socket();
+    sendFeedAttentionSnapshot(leader, ws);
+    const first = sent(ws)[0];
+    expect(first.notifications.map((entry: any) => entry.id)).toEqual(["n-open"]);
+    expect(first.attentionRecords.map((entry: any) => entry.id)).toEqual(["a-open"]);
+
+    sendStateSnapshot(leader, ws, deps());
+    const rest = sent(ws).at(-1);
+    // A result read weeks ago shows nowhere, so it is not sent at all.
+    expect(rest.notificationsDelta).toMatchObject({
+      base: first.notificationsHash,
+      upserts: [{ id: "n-old" }],
+      order: ["n-old", "n-open"],
+    });
+    expect(rest.attentionRecordsDelta).toMatchObject({ upserts: [{ id: "a-old" }], order: ["a-old", "a-open"] });
   });
 
   it("answers a list resync with changes from the copy the browser holds", async () => {

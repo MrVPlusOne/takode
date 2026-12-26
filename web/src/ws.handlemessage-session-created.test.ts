@@ -145,7 +145,7 @@ describe("handleMessage: session_created", () => {
     expect(listSessionsMock).toHaveBeenCalledWith({ includeArchived: false });
     expect(useStore.getState().sdkSessions.map((s) => s.sessionId)).toEqual(["s-new-1", "s-new-2", "archived-loaded"]);
     expect(MockWebSocket.instances).toHaveLength(1);
-    expect(MockWebSocket.instances[0]?.url).toBe("ws://localhost:3456/ws/browser/s-origin");
+    expect(MockWebSocket.instances[0]?.url).toBe("ws://localhost:3456/ws/browser/s-origin?packed=1");
 
     const { getFrontendPerfEntries } = await import("./utils/frontend-perf-recorder.js");
     expect(getFrontendPerfEntries()).toEqual(

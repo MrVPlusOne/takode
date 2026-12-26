@@ -1,6 +1,7 @@
 import { logBrowserLoadReport } from "./browser-load-diagnostics.js";
 import { randomUUID } from "node:crypto";
 import { createLogger } from "../server-logger.js";
+import { packBrowserMessage } from "./pack-browser-message.js";
 
 const logger = createLogger("browser-connection");
 const LARGE_INITIAL_PAYLOAD_BYTES = 2 * 1024 * 1024;
@@ -8,8 +9,8 @@ const SLOW_INITIAL_SYNC_MS = 10_000;
 const MAX_MESSAGE_TYPES = 32;
 const REPORTED_MESSAGE_TYPES = 8;
 /**
- * Browser messages at least this large are sent compressed. Smaller ones
- * barely shrink, so they skip the compression cost.
+ * Browser messages at least this large are sent compressed: packed for a browser that unpacks them
+ * (`shared/packed-messages.ts`), else by the WebSocket itself. Smaller ones barely shrink.
  */
 export const BROWSER_COMPRESS_MIN_BYTES = 1024;
 
@@ -26,7 +27,8 @@ export type BrowserClientPlatform = "ios" | "android" | "other" | "unknown";
 interface DiagnosticSocket {
   data?: unknown;
   /** Bun compresses only when `compress` is true and the browser negotiated permessage-deflate. */
-  send(data: string, compress?: boolean): unknown;
+  send(data: string | Uint8Array, compress?: boolean): unknown;
+  close?(code?: number, reason?: string): void;
   getBufferedAmount?(): number;
 }
 
@@ -34,6 +36,8 @@ interface TransferTotals {
   attemptedMessages: number;
   acceptedMessages: number;
   acceptedPayloadBytes: number;
+  /** What the packed messages among them took on the wire. */
+  packedBytes: number;
   droppedMessages: number;
   failedMessages: number;
   backpressuredMessages: number;
@@ -94,6 +98,7 @@ export function openBrowserConnectionDiagnostics(ws: DiagnosticSocket, sessionId
       attemptedMessages: 0,
       acceptedMessages: 0,
       acceptedPayloadBytes: 0,
+      packedBytes: 0,
       droppedMessages: 0,
       failedMessages: 0,
       backpressuredMessages: 0,
@@ -115,14 +120,16 @@ export function openBrowserConnectionDiagnostics(ws: DiagnosticSocket, sessionId
  * Preserves the transport's result/exception.
  */
 export function sendObservedBrowserPayload(ws: DiagnosticSocket, json: string, messageType: string): unknown {
-  const compress = json.length >= BROWSER_COMPRESS_MIN_BYTES;
+  const large = json.length >= BROWSER_COMPRESS_MIN_BYTES;
+  const frames = large && (ws.data as { packed?: unknown } | undefined)?.packed ? packBrowserMessage(json) : null;
+  const send = () => (frames ? sendFrames(ws, frames) : ws.send(json, large));
   const connection = connections.get(ws);
-  if (!connection) return ws.send(json, compress);
+  if (!connection) return send();
   const totals = connection.totals;
   totals.attemptedMessages++;
   let result: unknown;
   try {
-    result = ws.send(json, compress);
+    result = send();
   } catch (error) {
     totals.failedMessages++;
     throw error;
@@ -135,6 +142,7 @@ export function sendObservedBrowserPayload(ws: DiagnosticSocket, json: string, m
   const bytes = Buffer.byteLength(json, "utf8");
   totals.acceptedMessages++;
   totals.acceptedPayloadBytes += bytes;
+  for (const frame of frames ?? []) totals.packedBytes += frame.length;
   if (result === -1) totals.backpressuredMessages++;
   const buffered = ws.getBufferedAmount?.();
   if (typeof buffered === "number" && Number.isFinite(buffered)) {
@@ -149,6 +157,18 @@ export function sendObservedBrowserPayload(ws: DiagnosticSocket, json: string, m
   bucket.messages++;
   bucket.payloadBytes += bytes;
   connection.types.set(key, bucket);
+  return result;
+}
+
+/** Sends a packed message's frames. One that is dropped leaves the message unreadable, so the browser connects anew. */
+function sendFrames(ws: DiagnosticSocket, frames: readonly Uint8Array[]): unknown {
+  let result: unknown;
+  for (const frame of frames) {
+    result = ws.send(frame, false);
+    if (result !== 0) continue;
+    ws.close?.(1013, "message dropped");
+    return 0;
+  }
   return result;
 }
 

@@ -221,7 +221,10 @@ export function latestReadThreadResult(
 export async function markThreadUnread(sessionId: string, threadKey: string): Promise<void> {
   const notifications =
     useStore.getState().sessionNotifications.get(sessionId) ?? (await api.getSessionNotifications(sessionId));
-  const latest = latestReadThreadResult(notifications, threadKey);
+  // A result read days ago is not among the ones this browser holds.
+  const latest =
+    latestReadThreadResult(notifications, threadKey) ??
+    latestReadThreadResult(await api.getSessionNotifications(sessionId), threadKey);
   if (latest) await api.markNotificationDone(sessionId, latest.id, false);
 }
 

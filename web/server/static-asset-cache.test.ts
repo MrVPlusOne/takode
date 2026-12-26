@@ -39,6 +39,14 @@ describe("static asset cache headers", () => {
     );
   });
 
+  // The logo was fetched again at every start, 50 KB that a plane's Wi-Fi took a second for.
+  it("keeps the app's own pictures for a day, and shows the held one while it looks for a new one", () => {
+    for (const name of ["app-logo.png", "app-logo-night.png", "icon-192.png"])
+      expect(getStaticAssetCacheControl(`/app/dist/${name}`)).toBe(
+        "public, max-age=86400, stale-while-revalidate=2592000",
+      );
+  });
+
   it("leaves non-versioned or unrelated static assets on default serving behavior", () => {
     expect(getStaticAssetCacheControl("/app/dist/leader-profile-portraits/tako/tako1-01.96.webp")).toBeNull();
     expect(getStaticAssetCacheControl("/app/dist/assets/index.js")).toBeNull();

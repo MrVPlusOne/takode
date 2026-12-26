@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import net from "node:net";
 import { constants, createInflateRaw } from "node:zlib";
 import {
@@ -6,6 +7,9 @@ import {
   classifyBrowserClientPlatform,
   sendObservedBrowserPayload,
 } from "./browser-connection-diagnostics.js";
+
+import { PACKED_FRAME_BYTES, PACKED_FRAME_LAST } from "../../shared/packed-messages.js";
+import { MessageUnpacker } from "../../src/utils/message-unpacker.js";
 
 /** A history-window-like payload well above the compression threshold. */
 const LARGE = JSON.stringify({
@@ -68,6 +72,56 @@ async function receiveFrames(port: number, offerCompression: boolean): Promise<W
     });
   });
 }
+
+describe("messages packed for a browser that unpacks them", () => {
+  const packing = (results: number[] = []) => ({
+    data: { packed: true },
+    send: vi.fn((_data: string | Uint8Array, _compress?: boolean): unknown => results.shift() ?? 1),
+    close: vi.fn(),
+  });
+
+  // The whole way: what the server sends, through the browser's unpacker, in order.
+  it("arrive whole and in order, in frames small enough to show a slow connection works", async () => {
+    const ws = packing();
+    const random = JSON.stringify({ type: "thread_window_sync", text: randomBytes(30_000).toString("base64") });
+    for (const text of [LARGE, SMALL, random, SMALL]) sendObservedBrowserPayload(ws, text, "x");
+    const frames = ws.send.mock.calls.map(([data]) => data);
+    expect(ws.send.mock.calls.every(([, compress]) => compress === false)).toBe(true);
+    const binary = frames.filter((frame) => typeof frame !== "string");
+    expect(Math.max(...binary.map((frame) => frame.length))).toBeLessThanOrEqual(PACKED_FRAME_BYTES + 1);
+    expect(frames.length).toBeGreaterThan(5);
+    expect(frames[0]!.length).toBeLessThan(LARGE.length / 5);
+
+    const received: string[] = [];
+    const unpacker = new MessageUnpacker(
+      (text) => received.push(text),
+      (error) => {
+        throw error;
+      },
+    );
+    for (const frame of frames)
+      unpacker.receive(typeof frame === "string" ? frame : (frame.slice().buffer as ArrayBuffer));
+    await vi.waitFor(() => expect(received).toHaveLength(4));
+    expect(received).toEqual([LARGE, SMALL, random, SMALL]);
+  });
+
+  it("deliver a plain message at once while nothing is being unpacked, and report one that is broken", async () => {
+    const received: string[] = [];
+    const broken = vi.fn();
+    const unpacker = new MessageUnpacker((text) => received.push(text), broken);
+    unpacker.receive(SMALL);
+    expect(received).toEqual([SMALL]);
+    unpacker.receive(new Uint8Array([PACKED_FRAME_LAST, 1, 2, 3]).buffer);
+    await vi.waitFor(() => expect(broken).toHaveBeenCalled());
+  });
+
+  it("close the connection when a frame is dropped, since the rest can't be read", () => {
+    const ws = packing([0]);
+    expect(sendObservedBrowserPayload(ws, LARGE, "x")).toBe(0);
+    expect(ws.send).toHaveBeenCalledTimes(1);
+    expect(ws.close).toHaveBeenCalled();
+  });
+});
 
 describe("browser WebSocket compression", () => {
   // The server enables permessage-deflate, but Bun compresses only messages

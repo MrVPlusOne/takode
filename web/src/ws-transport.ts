@@ -1,3 +1,5 @@
+import { PACKED_MESSAGES_PARAM } from "../shared/packed-messages.js";
+import { CAN_UNPACK_MESSAGES, MessageUnpacker } from "./utils/message-unpacker.js";
 import { browserLoadDiagnostics, normalizeView, safeWindowHash } from "./utils/browser-load-diagnostics.js";
 import { BROWSER_LOAD_MESSAGE_TYPES, type BrowserLoadStage } from "../shared/browser-load-diagnostics.js";
 import type {
@@ -28,16 +30,20 @@ import {
 
 /** How often the page asks the server for a sign of life (`checkConnection`). */
 const HEARTBEAT_INTERVAL_MS = 10_000;
-/** No answer for this long and the connection is dead, though the browser may call it open for minutes. */
+/** Silent for this long and the connection may be dead, though the browser may call it open for minutes. */
 const REPLY_TIMEOUT_MS = 5_000;
 /** The same on coming back to the page, where a phone's connection is often gone. */
 const RETURN_REPLY_TIMEOUT_MS = 2_500;
 /** A timer that fires this late means the page was asleep or busy, so an answer had no chance to be read. */
 const LATE_TIMER_MS = 1_000;
-/** An answer usually takes well under this; past it the connection is in doubt. */
-const REPLY_IN_DOUBT_MS = 1_000;
-/** A connection attempt that takes longer is started anew: on a waking phone one hung for 46 s. */
+/** Silent for this long in use, what the connection delivers is in doubt: slow links pause for a second or two. */
+const REPLY_IN_DOUBT_MS = 3_000;
+/** The same on coming back to the page. */
+const RETURN_REPLY_IN_DOUBT_MS = 1_000;
+/** A connection attempt that takes longer gets a second one beside it: on a waking phone one hung for 46 s. */
 const CONNECT_TIMEOUT_MS = 10_000;
+/** The server's messages still arrive while the last one is this recent. */
+const DELIVERING_MS = 5_000;
 /** A connection that lasted this long and dropped is worth trying again at once. */
 const SETTLED_CONNECTION_MS = 5_000;
 const QUICK_RECONNECT_DELAY_MS = 250;
@@ -125,7 +131,7 @@ export interface WsTransportCallbacks {
 export interface WsTransport {
   connectSession: (sessionId: string) => void;
   reconnectSession: (sessionId: string) => void;
-  /** On coming back to the page: finds out whether the connection survived, and reconnects at once if not. */
+  /** On coming back to the page: finds out whether the connection survived, and replaces it if not. */
   checkConnection: (sessionId: string) => void;
   disconnectSession: (sessionId: string) => void;
   disconnectAll: () => void;
@@ -137,6 +143,8 @@ export interface WsTransport {
   refreshSyncedProjectionSubscriptions: (sessionId: string) => boolean;
   /** Whether this session's open socket has every projection the current session list needs, acknowledged and live. */
   syncedProjectionsLive: (sessionId: string) => boolean;
+  /** Whether the open socket is still bringing what its subscribe asked for: the server's current state is on its way. */
+  isDelivering: (sessionId: string) => boolean;
   /** Since when updates of the synced projections may be missing, or null while they arrive live. */
   projectionsInDoubtSince: (sessionId: string) => number | null;
   requestSyncedProjectionResync: (carrierSessionId: string, projection: string, key: string) => boolean;
@@ -156,11 +164,21 @@ export interface WsTransport {
 
 function getWsUrl(sessionId: string): string {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${location.host}/ws/browser/${sessionId}`;
+  const url = `${proto}//${location.host}/ws/browser/${sessionId}`;
+  return CAN_UNPACK_MESSAGES ? `${url}?${PACKED_MESSAGES_PARAM}=1` : url;
 }
 
 function getLastSeqStorageKey(sessionId: string): string {
   return `companion:last-seq:${sessionId}`;
+}
+
+interface AwaitedReply {
+  askedAt: number;
+  /** Silence this long puts what the socket delivers in doubt. */
+  doubtAfterMs: number;
+  /** Starts the wait again: something arrived. */
+  extend: () => void;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 function pageHidden(): boolean {
@@ -188,11 +206,12 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
   /** Since when a session's connection is unanswered, lost or still catching up (`projectionsInDoubtSince`). */
   const inDoubtSince = new Map<string, number>();
   const connectStartedAt = new WeakMap<WebSocket, number>();
+  /** When anything last arrived on a session's socket. */
+  const heardAt = new Map<string, number>();
   /** Pings the server has not answered yet, by session. */
-  const awaitedReplies = new Map<
-    string,
-    { askedAt: number; extend: () => void; timer: ReturnType<typeof setTimeout> }
-  >();
+  const awaitedReplies = new Map<string, AwaitedReply>();
+  /** Second connections being opened beside one that says nothing (`openReplacement`). */
+  const replacements = new Map<string, { ws: WebSocket; timer: ReturnType<typeof setTimeout> }>();
   const heartbeatIntervals = new Map<string, ReturnType<typeof setInterval>>();
   const heartbeatOwners = new Map<string, WebSocket>();
   const lastSeqBySession = new Map<string, number>();
@@ -435,8 +454,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
 
   function syncedProjectionsLive(sessionId: string): boolean {
     if (!isSocketSendable(sockets.get(sessionId))) return false;
-    const awaited = awaitedReplies.get(sessionId);
-    if (awaited && Date.now() - awaited.askedAt > REPLY_IN_DOUBT_MS) return false;
+    if (silentSince(sessionId) !== null) return false;
     if (pendingSyncedProjectionSubscriptionAcks.has(sessionId) || partialSyncedProjectionAcks.has(sessionId))
       return false;
     const desired = callbacks.getSyncedProjectionSubscriptions?.(sessionId);
@@ -446,9 +464,27 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     );
   }
 
+  /** Since when a socket that owes an answer has said nothing, once that is too long for a slow link. */
+  function silentSince(sessionId: string): number | null {
+    const awaited = awaitedReplies.get(sessionId);
+    if (!awaited) return null;
+    const since = Math.max(awaited.askedAt, heardAt.get(sessionId) ?? 0);
+    return Date.now() - since > awaited.doubtAfterMs ? since : null;
+  }
+
   function projectionsInDoubtSince(sessionId: string): number | null {
-    if (!awaitedReplies.has(sessionId) && syncedProjectionsLive(sessionId)) inDoubtSince.delete(sessionId);
+    const silent = silentSince(sessionId);
+    if (syncedProjectionsLive(sessionId)) inDoubtSince.delete(sessionId);
+    else if (silent !== null && !inDoubtSince.has(sessionId)) inDoubtSince.set(sessionId, silent);
     return inDoubtSince.get(sessionId) ?? null;
+  }
+
+  function isDelivering(sessionId: string): boolean {
+    return (
+      isSocketSendable(sockets.get(sessionId)) &&
+      pendingSyncedProjectionSubscriptionAcks.has(sessionId) &&
+      Date.now() - (heardAt.get(sessionId) ?? 0) < DELIVERING_MS
+    );
   }
 
   function sendSessionSubscribe(sessionId: string, forceFullHistory = false): boolean {
@@ -666,6 +702,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     if (ws && currentWs === ws) {
       sockets.delete(sessionId);
       stopAwaitingReply(sessionId);
+      heardAt.delete(sessionId);
     }
     if (!targetWs || currentWs === ws) {
       browserLoadDiagnostics.close(sessionId);
@@ -680,31 +717,37 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
   function stopAwaitingReply(sessionId: string): void {
     clearTimeout(awaitedReplies.get(sessionId)?.timer);
     awaitedReplies.delete(sessionId);
+    dropReplacement(sessionId);
+  }
+
+  /** Something arrived on a session's socket: it works. */
+  function noteHeard(sessionId: string): void {
+    heardAt.set(sessionId, Date.now());
+    dropReplacement(sessionId);
+    awaitedReplies.get(sessionId)?.extend();
   }
 
   /**
    * Asks the server to answer. Only the answer ends the wait: what else arrives may have been on its
    * way before the connection died, or be a long message the answer queues behind, so it extends it.
+   * Silence is no proof on a slow connection, so what follows is a second connection, not the end of this one.
    */
-  function awaitReply(sessionId: string, ws: WebSocket, timeoutMs: number): void {
-    if (projectionsInDoubtSince(sessionId) === null) inDoubtSince.set(sessionId, Date.now());
+  function awaitReply(sessionId: string, ws: WebSocket, timeoutMs: number, doubtAfterMs: number): void {
     clearTimeout(awaitedReplies.get(sessionId)?.timer);
     let dueAt = 0;
     const onDue = () => {
       if (sockets.get(sessionId) !== ws) return;
-      stopAwaitingReply(sessionId);
-      if (Date.now() - dueAt > LATE_TIMER_MS) awaitReply(sessionId, ws, timeoutMs);
-      else if (!pageHidden()) {
-        callbacks.onConnectionDead?.();
-        reconnectSession(sessionId);
-      }
+      if (Date.now() - dueAt > LATE_TIMER_MS) awaitReply(sessionId, ws, timeoutMs, doubtAfterMs);
+      else if (pageHidden()) stopAwaitingReply(sessionId);
+      else openReplacement(sessionId);
     };
     const wait = () => {
       dueAt = Date.now() + timeoutMs;
       return setTimeout(onDue, timeoutMs);
     };
-    const awaited = {
+    const awaited: AwaitedReply = {
       askedAt: Date.now(),
+      doubtAfterMs,
       timer: wait(),
       extend: () => {
         clearTimeout(awaited.timer);
@@ -715,15 +758,50 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     ws.send(JSON.stringify({ type: "ping" }));
   }
 
+  /**
+   * Opens a second connection beside a session's own, which is silent or can't connect. Whichever
+   * speaks first is kept: a dead one is replaced as fast as a new one opens, while one that is only
+   * slow keeps what it has received. Cutting it instead made a slow link start over again and again.
+   */
+  function openReplacement(sessionId: string): void {
+    if (replacements.has(sessionId)) return;
+    const ws = new WebSocket(getWsUrl(sessionId));
+    const again = () => {
+      if (replacements.get(sessionId)?.ws !== ws) return;
+      dropReplacement(sessionId);
+      if (sockets.has(sessionId) && !pageHidden()) openReplacement(sessionId);
+    };
+    replacements.set(sessionId, { ws, timer: setTimeout(again, CONNECT_TIMEOUT_MS) });
+    ws.onopen = () => {
+      if (replacements.get(sessionId)?.ws !== ws) return;
+      clearTimeout(replacements.get(sessionId)!.timer);
+      replacements.delete(sessionId);
+      callbacks.onConnectionDead?.();
+      reconnectSession(sessionId, ws);
+    };
+    ws.onclose = () => {
+      if (replacements.get(sessionId)?.ws === ws) setTimeout(again, BASE_RECONNECT_DELAY_MS);
+    };
+  }
+
+  function dropReplacement(sessionId: string): void {
+    const replacement = replacements.get(sessionId);
+    if (!replacement) return;
+    clearTimeout(replacement.timer);
+    replacements.delete(sessionId);
+    replacement.ws.close();
+  }
+
   function checkConnection(sessionId: string): void {
     const ws = sockets.get(sessionId);
     if (ws?.readyState === WebSocket.CONNECTING) {
-      if (Date.now() - (connectStartedAt.get(ws) ?? 0) > RETURN_REPLY_TIMEOUT_MS) reconnectSession(sessionId);
-    } else if (ws && isSocketSendable(ws)) awaitReply(sessionId, ws, RETURN_REPLY_TIMEOUT_MS);
+      if (Date.now() - (connectStartedAt.get(ws) ?? 0) > RETURN_REPLY_TIMEOUT_MS) openReplacement(sessionId);
+    } else if (ws && isSocketSendable(ws)) awaitReply(sessionId, ws, RETURN_REPLY_TIMEOUT_MS, RETURN_REPLY_IN_DOUBT_MS);
     else connectSession(sessionId);
   }
 
-  function connectSession(sessionId: string): void {
+  /** `opened` is a connection to this session that is already open, for one that replaces another. */
+  function connectSession(sessionId: string, opened?: WebSocket): void {
     const existing = sockets.get(sessionId);
     if (existing) {
       if (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING) {
@@ -739,8 +817,9 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     callbacks.onConnecting?.(sessionId, reconnectAttempts.has(sessionId));
     recordConnectionCycle(sessionId, "connect");
 
-    const reused = takeSpareSocket();
-    const ws = reused ?? new WebSocket(getWsUrl(sessionId));
+    const reused = opened ? null : takeSpareSocket();
+    const ws = opened ?? reused ?? new WebSocket(getWsUrl(sessionId));
+    ws.binaryType = "arraybuffer";
     // A reused socket may still deliver the previous session's messages; this
     // session's stream starts with its session_init.
     let awaitingSwitchedSessionInit = reused !== null;
@@ -748,8 +827,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     sockets.set(sessionId, ws);
     const connectTimer = setTimeout(() => {
       if (sockets.get(sessionId) !== ws || ws.readyState !== WebSocket.CONNECTING || pageHidden()) return;
-      callbacks.onConnectionDead?.();
-      reconnectSession(sessionId);
+      openReplacement(sessionId);
     }, CONNECT_TIMEOUT_MS);
     connectStartedAt.set(ws, Date.now());
     browserLoadDiagnostics.connect(sessionId, (message) => {
@@ -766,6 +844,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
         ws.close();
         return;
       }
+      noteHeard(sessionId);
       callbacks.onConnected?.(sessionId);
       reconnectAttempts.delete(sessionId);
       recordConnectionCycle(sessionId, "open");
@@ -783,28 +862,41 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       const hb = setInterval(() => {
         if (sockets.get(sessionId) !== ws || !isSocketSendable(ws)) return;
         if (pageHidden()) ws.send(JSON.stringify({ type: "ping" }));
-        else if (!awaitedReplies.has(sessionId)) awaitReply(sessionId, ws, REPLY_TIMEOUT_MS);
+        else if (!awaitedReplies.has(sessionId)) awaitReply(sessionId, ws, REPLY_TIMEOUT_MS, REPLY_IN_DOUBT_MS);
       }, HEARTBEAT_INTERVAL_MS);
       heartbeatIntervals.set(sessionId, hb);
       heartbeatOwners.set(sessionId, ws);
     };
     ws.onopen = handleOpen;
 
+    const unpacker = new MessageUnpacker(
+      (text) => handleText(text),
+      (error) => {
+        // A reused socket's first frames can be the rest of a message to the previous session.
+        if (awaitingSwitchedSessionInit) return;
+        console.warn("[ws] a message could not be unpacked, connecting anew:", error);
+        if (sockets.get(sessionId) === ws) reconnectSession(sessionId);
+      },
+    );
     ws.onmessage = (event) => {
+      if (sockets.get(sessionId) !== ws) return;
+      noteHeard(sessionId);
+      unpacker.receive(event.data);
+    };
+
+    const handleText = (rawData: string) => {
       if (sockets.get(sessionId) !== ws) return;
       const receivedAt = perfNow();
       const reportLoadStage = browserLoadDiagnostics.capture(sessionId);
       const receiveId = `ws-receive-${++receiveCounter}`;
       try {
-        const rawData = typeof event.data === "string" ? event.data : "";
         const parseStartedAt = perfNow();
-        const data = JSON.parse(event.data) as SequencedIncomingMessage;
+        const data = JSON.parse(rawData) as SequencedIncomingMessage;
         const parsedAt = perfNow();
         if (data.type === "pong") {
           stopAwaitingReply(sessionId);
           return;
         }
-        awaitedReplies.get(sessionId)?.extend();
         if (awaitingSwitchedSessionInit) {
           if (data.type !== "session_init" || data.session?.session_id !== sessionId) return;
           awaitingSwitchedSessionInit = false;
@@ -892,10 +984,8 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       ws.close();
     };
 
-    if (reused) {
-      ws.send(JSON.stringify({ type: "session_switch", session_id: sessionId }));
-      handleOpen();
-    }
+    if (reused) ws.send(JSON.stringify({ type: "session_switch", session_id: sessionId }));
+    if (reused || opened) handleOpen();
   }
 
   function takeSpareSocket(): WebSocket | null {
@@ -931,7 +1021,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     spare.ws.close();
   }
 
-  function reconnectSession(sessionId: string): void {
+  function reconnectSession(sessionId: string, opened?: WebSocket): void {
     flushPendingSeqState(sessionId);
     recordConnectionCycle(sessionId, "reconnect");
     const ws = clearSocketState(sessionId);
@@ -939,7 +1029,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       intentionalCloseSockets.add(ws);
       ws.close();
     }
-    connectSession(sessionId);
+    connectSession(sessionId, opened);
   }
 
   function disconnectSession(sessionId: string): void {
@@ -1154,6 +1244,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     requestFullHistorySync,
     refreshSyncedProjectionSubscriptions,
     syncedProjectionsLive,
+    isDelivering,
     projectionsInDoubtSince,
     requestSyncedProjectionResync,
     hasPendingSyncedProjectionResync,

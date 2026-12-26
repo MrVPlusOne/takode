@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { deflateSync } from "node:zlib";
 
 import type { SessionState, PermissionRequest, ContentBlock, BrowserIncomingMessage } from "./types.js";
 import { computeHistoryMessagesSyncHash } from "../shared/history-sync-hash.js";
@@ -178,6 +179,24 @@ describe("disconnectSession", () => {
     fireMessage({ type: "session_init", session: makeSession("s2") });
     expect(useStore.getState().sessions.get("s2")?.session_id).toBe("s2");
     vi.advanceTimersByTime(10_000);
+    expect(ws.close).not.toHaveBeenCalled();
+  });
+
+  // The old session's large message can be cut by the switch: its last frames alone can't be unpacked.
+  it("skips the rest of a packed message to the previous session", async () => {
+    vi.useRealTimers();
+    wsModule.connectSession("s1");
+    const ws = lastWs;
+    ws.onopen?.(new Event("open"));
+    wsModule.disconnectSession("s1");
+    wsModule.connectSession("s2");
+
+    ws.onmessage?.({ data: new Uint8Array([0, 7, 7, 7]).buffer } as never);
+    const init = deflateSync(JSON.stringify({ type: "session_init", session: makeSession("s2") }));
+    ws.onmessage?.({ data: new Uint8Array([0, ...init]).buffer } as never);
+
+    await vi.waitFor(() => expect(useStore.getState().sessions.get("s2")?.session_id).toBe("s2"));
+    expect(MockWebSocket.instances).toHaveLength(1);
     expect(ws.close).not.toHaveBeenCalled();
   });
 });

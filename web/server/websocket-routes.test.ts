@@ -9,6 +9,7 @@ describe("websocket route matching", () => {
     expect(matchWebSocketRoute("/ws/browser/q1603-archived-session")).toEqual({
       kind: "browser",
       sessionId: "q1603-archived-session",
+      packed: false,
     });
   });
 

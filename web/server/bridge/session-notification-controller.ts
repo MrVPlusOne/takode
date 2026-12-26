@@ -413,6 +413,25 @@ export function getUserVisibleSessionNotifications(session: SessionLike): Sessio
   );
 }
 
+/** Results read this many days ago are left out of browsers' lists. */
+const READ_RESULT_DAYS = 3;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * The notifications browsers hold: the visible ones without results read days ago, which no list or
+ * message shows. On a busy leader those were three quarters of a list sent before the conversation.
+ */
+export function getBrowserSessionNotifications(session: SessionLike): SessionNotification[] {
+  // By whole days, so the lists of one day name the same entries.
+  const keepFrom = (Math.floor(Date.now() / DAY_MS) - READ_RESULT_DAYS) * DAY_MS;
+  return getUserVisibleSessionNotifications(session).filter(
+    (notification) =>
+      !notification.done ||
+      notification.unreadReason === undefined ||
+      Math.max(notification.timestamp, notification.doneAt ?? 0) >= keepFrom,
+  );
+}
+
 export function getNotificationStatusSnapshot(session: SessionLike): NotificationStatusSnapshot {
   let activeNotificationCount = 0;
   let activeNeedsInputNotificationCount = 0;
@@ -456,7 +475,7 @@ function buildNotificationUpdateMessage(session: SessionLike): BrowserIncomingMe
   const status = getNotificationStatusSnapshot(session);
   return {
     type: "notification_update",
-    notifications: getUserVisibleSessionNotifications(session),
+    notifications: getBrowserSessionNotifications(session),
     ...status,
   } as BrowserIncomingMessage;
 }

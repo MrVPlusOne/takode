@@ -24,6 +24,7 @@ vi.mock("../ws.js", () => ({
   connectAllSessions: (...args: unknown[]) => mockConnectAllSessions(...args),
   disconnectSession: (...args: unknown[]) => mockDisconnectSession(...args),
   syncedProjectionsLive: () => mockSyncedProjectionsLive(),
+  connectionDelivering: () => false,
 }));
 
 vi.mock("../utils/pending-creation.js", () => ({

@@ -159,9 +159,23 @@ export function hydrateSessionList(list: SdkSessionInfo[], options: HydrateSessi
   }
 }
 
-export async function refreshTreeGroups(): Promise<void> {
-  const treeGroupState = await api.getTreeGroups();
-  useStore.getState().setTreeGroups(treeGroupState.groups, treeGroupState.assignments, treeGroupState.nodeOrder ?? {});
+let treeGroupsReadInFlight: Promise<void> | null = null;
+
+/** Callers at the same time (the app and the sidebar both start with it) share one read. */
+export function refreshTreeGroups(): Promise<void> {
+  treeGroupsReadInFlight ??= api
+    .getTreeGroups()
+    .then(({ groups, assignments, nodeOrder }) =>
+      useStore.getState().setTreeGroups(groups, assignments, nodeOrder ?? {}),
+    )
+    .finally(() => {
+      treeGroupsReadInFlight = null;
+    });
+  return treeGroupsReadInFlight;
+}
+
+export function isActiveSessionListBeingRead(): boolean {
+  return activeSessionMetadataRefreshInFlight !== null;
 }
 
 export function refreshActiveSessionMetadata(options: ActiveSessionMetadataRefreshOptions = {}): Promise<void> {

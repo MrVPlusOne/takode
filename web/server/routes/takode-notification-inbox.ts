@@ -10,7 +10,7 @@ import { repliedSince } from "../needs-input-proceed.js";
 import { WORKING_AHEAD_SOURCE, waitForUserMessage } from "../../shared/working-ahead.js";
 import { questionLink } from "./notification-question-link.js";
 import {
-  getUserVisibleSessionNotifications,
+  getBrowserSessionNotifications,
   markAllNotificationsDone as markAllNotificationsDoneController,
   markNotificationDone as markNotificationDoneController,
   setNotificationMuted as setNotificationMutedController,
@@ -282,7 +282,7 @@ export function registerTakodeNotificationInboxRoutes(
     // `visible=1` returns the list browsers hold for the session: results already read or in
     // closed tabs left out, as when deciding which result an unread thread opens at.
     const all =
-      c.req.query("visible") === "1" && session ? getUserVisibleSessionNotifications(session) : session?.notifications;
+      c.req.query("visible") === "1" && session ? getBrowserSessionNotifications(session) : session?.notifications;
     // `ids=n-3,n-7` returns only those, for links to them: a leader's whole list can be megabytes.
     const ids = c.req.query("ids")?.split(",");
     const notifications = (all ?? []).filter(

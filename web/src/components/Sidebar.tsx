@@ -14,7 +14,7 @@ import { normalizeRemindLaterUnit } from "../../shared/remind-later-unit.js";
 import { normalizeLeaderProfileCollapsedPools } from "../../shared/leader-profile-portraits.js";
 import { normalizeSidebarViewMode } from "../../shared/sidebar-view-mode.js";
 import { normalizeScenicBackground } from "../../shared/scenic-background.js";
-import { connectSession, syncedProjectionsLive } from "../ws.js";
+import { connectionDelivering, connectSession, syncedProjectionsLive } from "../ws.js";
 import { navigateToSession, navigateToSessionThread, secondaryPageFromHash } from "../utils/routing.js";
 import { openSecondaryPage, toggleSecondaryPage } from "../utils/secondary-view.js";
 import { cancelPendingCreation } from "../utils/pending-creation.js";
@@ -45,6 +45,7 @@ import type { SdkSessionInfo } from "../types.js";
 import {
   beginActiveSessionListRequest,
   hydrateSessionList,
+  isActiveSessionListBeingRead,
   refreshTreeGroups as hydrateTreeGroups,
   SIDEBAR_SESSION_POLL_INTERVAL_MS,
   SIDEBAR_SESSION_STALE_REFRESH_MS,
@@ -158,6 +159,8 @@ export function Sidebar({
     let active = true;
     let refreshInFlight: Promise<void> | null = null;
     let lastRefreshStartedAt = 0;
+    /** On a slow connection a read takes seconds: the next poll leaves it a few times that long for the rest. */
+    let nextPollAt = 0;
     // ETag of the list last hydrated here. While the session socket delivers every
     // listed session's projections it keeps those fields current, so the poll asks
     // for the rest only: an unchanged rest costs a 304, a changed one comes without them.
@@ -185,6 +188,7 @@ export function Sidebar({
             });
           }
           noteSessionListRead(now, { full: !live });
+          nextPollAt = Date.now() + 4 * (Date.now() - now);
         } catch (e) {
           console.warn("[sidebar] session poll failed:", e);
         } finally {
@@ -200,14 +204,21 @@ export function Sidebar({
     }
 
     // What changed while the page was away shows now, not at the next poll; a read from before was dropped.
+    // After a longer absence the whole list is read elsewhere (`installActiveSessionMetadataRefreshListeners`).
     function refreshOnReturn() {
       if (document.visibilityState === "hidden") return;
-      void (refreshInFlight ?? Promise.resolve()).then(() => {
-        if (active) return refreshSessionList(true);
+      setTimeout(() => {
+        if (isActiveSessionListBeingRead()) return;
+        void (refreshInFlight ?? Promise.resolve()).then(() => {
+          if (active) return refreshSessionList(true);
+        });
       });
     }
 
-    const interval = setInterval(() => refreshSessionList(true), SIDEBAR_SESSION_POLL_INTERVAL_MS);
+    // While the socket still brings the current state, a poll would only slow it down.
+    const interval = setInterval(() => {
+      if (Date.now() >= nextPollAt && !connectionDelivering()) void refreshSessionList(true);
+    }, SIDEBAR_SESSION_POLL_INTERVAL_MS);
     window.addEventListener("focus", refreshIfVisibleAndStale);
     window.addEventListener("pageshow", refreshIfVisibleAndStale);
     document.addEventListener("visibilitychange", refreshOnReturn);

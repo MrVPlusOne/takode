@@ -24,7 +24,7 @@ it("passes the answer on", async () => {
 
 it("fails a read that never answers", async () => {
   const { failure, aborted } = hung();
-  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(40_000);
   expect(aborted()).toBe(true);
   expect(await failure).toContain("in time");
 });

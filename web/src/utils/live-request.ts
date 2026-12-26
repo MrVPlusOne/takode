@@ -1,5 +1,5 @@
 /** Longer than any list takes on a slow phone connection; without a limit a dead one can hold a request for minutes. */
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 40_000;
 
 const waiting = new Set<AbortController>();
 
