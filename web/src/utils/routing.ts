@@ -5,6 +5,7 @@ import type { ChatMessage, SdkSessionInfo } from "../types.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey, threadViewShows } from "./thread-projection.js";
 import type { QuestLinkTarget } from "./quest-link-target.js";
 import { parseArtifactWindowHash } from "./artifact-window.js";
+import { parseMediaWindowHash, type MediaWindowTarget } from "./media-window.js";
 import { parseTerminalWindowHash, type TerminalPlace } from "./terminal-window-hash.js";
 import { threadDestinationOf, threadForMessagesOf } from "./leader-threads.js";
 import { clickedPaneFeedFor } from "./pane-jump.js";
@@ -25,6 +26,8 @@ export type Route =
   | { page: "playground" }
   /** An artifact in a window of its own (see `artifact-window.ts`). */
   | { page: "artifact"; artifactId: string; version?: number }
+  /** A video or audio file in a window of its own (see `media-window.ts`). */
+  | { page: "media-window"; target: MediaWindowTarget }
   | { page: "terminal-window"; name: string; place: TerminalPlace | null };
 
 const SESSION_PREFIX = "#/session/";
@@ -93,6 +96,9 @@ export function parseHash(hash: string): Route {
   if (path === "#/playground") return { page: "playground" };
   const artifactWindow = parseArtifactWindowHash(`${path}?${params}`);
   if (artifactWindow) return { page: "artifact", artifactId: artifactWindow.id, version: artifactWindow.version };
+
+  const mediaWindow = parseMediaWindowHash(`${path}?${params}`);
+  if (mediaWindow) return { page: "media-window", target: mediaWindow };
 
   const terminalWindow = parseTerminalWindowHash(`${path}?${params}`);
   if (terminalWindow) return { page: "terminal-window", ...terminalWindow };

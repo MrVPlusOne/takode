@@ -302,6 +302,76 @@ describe("FileViewer", () => {
     play.mockRestore();
   });
 
+  // Going back to the conversation closes the side panel. The film goes on from there when it is
+  // opened again, or beside the conversation in a window of its own.
+  it("goes on where a film was left, and moves it to its own window", async () => {
+    const play = stubPlay(async () => {});
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const film = { path: "/media/clip.mp4", isRelative: false, sessionId: "s1" };
+    const shown = async () => {
+      const viewer = await screen.findByRole("dialog", { name: "clip.mp4" });
+      return waitFor(() => viewer.querySelector("video") ?? Promise.reject(new Error("no video yet")));
+    };
+    render(<FileViewerHost />);
+    act(() => openFileViewer(film));
+    const video = await shown();
+    Object.defineProperty(video, "duration", { value: 704 });
+    video.currentTime = 206;
+    act(() => closeFileViewers());
+
+    act(() => openFileViewer(film));
+    expect((await shown()).getAttribute("src")).toMatch(/#t=206$/);
+    fireEvent.click(screen.getByRole("button", { name: "Open in new window" }));
+    expect(String(open.mock.calls[0]![0])).toContain("#/media?path=%2Fmedia%2Fclip.mp4&session=s1&v=0-7");
+    // The panel closes, so the film doesn't play twice.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    localStorage.clear();
+    open.mockRestore();
+    play.mockRestore();
+  });
+
+  // A phone has no windows, so the film floats over Takode (picture in picture). It stops when its
+  // element leaves the page, so the viewer stays, out of sight, until the film is closed or sent back.
+  it("floats a film over Takode on a phone, and comes back with it", async () => {
+    const play = stubPlay(async () => {});
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("pointer: coarse") }));
+    const setMode = function (this: HTMLVideoElement, mode: string) {
+      Object.assign(this, { webkitPresentationMode: mode });
+      this.dispatchEvent(new Event("webkitpresentationmodechanged"));
+    };
+    const safari = { webkitSupportsPresentationMode: () => true, webkitSetPresentationMode: setMode };
+    Object.assign(HTMLVideoElement.prototype, safari);
+    try {
+      render(<FileViewerHost />);
+      act(() => openFileViewer({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" }));
+      const button = await screen.findByRole("button", { name: "Play over Takode" });
+      const video = document.querySelector("video") as HTMLVideoElement & typeof safari;
+      let paused = false;
+      Object.defineProperty(video, "paused", { get: () => paused });
+      fireEvent.click(button);
+      const layer = screen.getByTestId("file-viewer-backdrop");
+      expect(layer.hasAttribute("inert")).toBe(true);
+      // Following a session link closes viewers, not the floating film.
+      act(() => closeFileViewers());
+      expect(document.querySelector("video")).toBe(video);
+
+      // Sent back to Takode, it plays on in the viewer.
+      act(() => video.webkitSetPresentationMode("inline"));
+      expect(layer.hasAttribute("inert")).toBe(false);
+      expect(document.querySelector("video")).toBe(video);
+
+      // Closed while floating, which pauses it, the viewer goes too.
+      fireEvent.click(screen.getByRole("button", { name: "Play over Takode" }));
+      paused = true;
+      act(() => video.webkitSetPresentationMode("inline"));
+      expect(document.querySelector("video")).toBeNull();
+    } finally {
+      for (const name of Object.keys(safari)) Reflect.deleteProperty(HTMLVideoElement.prototype, name);
+      vi.unstubAllGlobals();
+      play.mockRestore();
+    }
+  });
+
   // The Home Screen app's share sheet never opens for a large film, so Safari downloads it: a link,
   // since only a tap may leave the app, to a page that needs no login.
   it("sends a large film to Safari from the iPhone's Home Screen app", async () => {

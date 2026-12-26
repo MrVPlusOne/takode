@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { create } from "zustand";
 import { api, type EditorKind } from "../api.js";
@@ -6,7 +6,6 @@ import {
   FileLinkRequestError,
   buildFileLinkBrowserUrl,
   buildFileLinkImageVariantUrl,
-  buildFileLinkMediaUrl,
   downloadFileLink,
   readFileLinkFolder,
   readFileLinkText,
@@ -35,7 +34,8 @@ import { recordUiLogEvent } from "../utils/ui-log-sink.js";
 import { exportContent, type ExportFormat } from "../utils/artifact-export.js";
 import { DownloadButton, useCardExport } from "./CardMoreMenu.js";
 import { isSaving, saveLabel, useSaveToDevice } from "./SaveFileButton.js";
-import { MediaPlayer } from "./MediaPlayer.js";
+import { canFloatVideo, floatVideo, MediaPlayer } from "./MediaPlayer.js";
+import { canOpenMediaWindow, openMediaWindow } from "../utils/media-window.js";
 import { RetryingImage } from "./RetryingImage.js";
 
 /** A file or folder to show, with the lines a link points at. */
@@ -50,7 +50,15 @@ export interface FileViewerTarget extends FileLinkActionTarget {
  * Open viewers, bottom first. They live outside the link that opened them, so a viewer stays open
  * when that link unmounts: a notification popover closing, or the feed moving its window.
  */
-const useViewerStack = create<{ stack: FileViewerTarget[] }>(() => ({ stack: [] }));
+const useViewerStack = create<{ stack: OpenViewer[] }>(() => ({ stack: [] }));
+
+interface OpenViewer {
+  id: number;
+  target: FileViewerTarget;
+  /** Its video floats over the screen (picture in picture), so the viewer stays, out of sight. */
+  floating?: boolean;
+}
+let nextViewerId = 0;
 
 /** Whether a linked file is Markdown, which the viewer renders rather than showing as text. */
 export function isMarkdownFilePath(path: string): boolean {
@@ -63,24 +71,38 @@ export function isMarkdownFilePath(path: string): boolean {
  * machine than the browser's, where a local editor cannot reach them.
  */
 export function openFileViewer(target: FileViewerTarget): void {
-  useViewerStack.setState((state) => ({ stack: [...state.stack, target] }));
+  // One film at a time: opening another ends the floating one, which keeps its place.
+  const endsFloating = fileLinkMediaType(target.path) !== null;
+  useViewerStack.setState(({ stack }) => ({
+    stack: [...stack.filter((viewer) => !endsFloating || !viewer.floating), { id: nextViewerId++, target }],
+  }));
 }
 
-/** Close every open file viewer, as following a session link from one does. */
+/** Close every open file viewer, as following a session link from one does. A floating film plays on. */
 export function closeFileViewers(): void {
-  useViewerStack.setState({ stack: [] });
+  useViewerStack.setState(({ stack }) => ({ stack: stack.filter((viewer) => viewer.floating) }));
 }
 
 /** Renders the open file viewers; mount once at the app root. */
 export function FileViewerHost() {
   const stack = useViewerStack((state) => state.stack);
-  return stack.map((target, index) => (
+  return stack.map(({ id, target, floating = false }) => (
     <FileViewer
-      // The stack only grows and shrinks at its end, so a position names one viewer for its lifetime.
-      key={index}
+      key={id}
       target={target}
-      isTop={index === stack.length - 1}
-      onClose={() => useViewerStack.setState((state) => ({ stack: state.stack.slice(0, index) }))}
+      isTop={id === stack.findLast((viewer) => !viewer.floating)?.id}
+      floating={floating}
+      onFloating={(floats) =>
+        useViewerStack.setState((state) => ({
+          stack: state.stack.map((viewer) => (viewer.id === id ? { ...viewer, floating: floats } : viewer)),
+        }))
+      }
+      // Closing a viewer closes those opened above it.
+      onClose={() =>
+        useViewerStack.setState((state) => ({
+          stack: state.stack.filter((viewer) => (floating ? viewer.id !== id : viewer.id < id || viewer.floating)),
+        }))
+      }
     />
   ));
 }
@@ -141,14 +163,26 @@ async function loadContent(
   }
 }
 
-function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTop: boolean; onClose: () => void }) {
+function FileViewer({
+  target,
+  isTop,
+  floating,
+  onFloating,
+  onClose,
+}: {
+  target: FileViewerTarget;
+  isTop: boolean;
+  floating: boolean;
+  onFloating: (floating: boolean) => void;
+  onClose: () => void;
+}) {
   const sheetRef = useRef<HTMLDivElement>(null);
   // The rendered Markdown, which its exports are made from.
   const markdownRef = useRef<HTMLDivElement>(null);
   const [content, setContent] = useState<ViewerContent>({ status: "loading" });
   // Where the file is and what it is; undefined until resolved.
   const [info, setInfo] = useState<FileLinkResolveResponse | undefined>(undefined);
-  usePreviewSheetHistoryEntry(true, sheetRef, onClose);
+  usePreviewSheetHistoryEntry(!floating, sheetRef, onClose);
   // Wide screens show the file in the secondary view, over the app's right side; code needs the width.
   const dockTarget = useSecondaryViewTarget(true, onClose, content.status === "text" ? "wide" : "reading");
   const docked = dockTarget !== null;
@@ -176,13 +210,13 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
   }, [isTop, onClose]);
 
   useEffect(() => {
-    if (docked) return;
+    if (docked || floating) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previous;
     };
-  }, [docked]);
+  }, [docked, floating]);
 
   const path = "absolutePath" in content ? content.absolutePath : target.path;
   const name =
@@ -193,6 +227,12 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
   const backdropClick = backdropClickProps<HTMLDivElement>(() => {
     if (!docked) onClose();
   });
+  const mediaTarget = (media: { absolutePath: string; version: string }) => ({
+    sessionId: target.sessionId,
+    path: media.absolutePath,
+    isRelative: false,
+    version: media.version,
+  });
   const openEntry = (entry: FileLinkFolderEntry) =>
     openFileViewer({ path: entry.path, isRelative: false, sessionId: target.sessionId });
 
@@ -201,8 +241,11 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
       className={
         docked
           ? SECONDARY_VIEWER_LAYER_CLASS
-          : "fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-3 py-4 sm:px-6"
+          : floating
+            ? FLOATING_VIEWER_CLASS
+            : "fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-3 py-4 sm:px-6"
       }
+      inert={floating}
       {...backdropClick}
       onClick={(event) => {
         // Portal clicks still bubble through React to the link's own ancestors, such as a message row.
@@ -232,6 +275,18 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
           line={target.line}
           save={target.save}
           markdownRef={markdownRef}
+          playOutside={
+            content.status === "media" && (
+              <PlayOutsideButton
+                kind={content.kind}
+                viewerRef={sheetRef}
+                openWindow={(picture) => {
+                  openMediaWindow(mediaTarget(content), picture);
+                  onClose();
+                }}
+              />
+            )
+          }
           onClose={onClose}
         />
         <div className={`min-h-0 flex-1 overflow-y-auto ${content.status === "text" ? "" : "px-4 py-3"}`}>
@@ -279,12 +334,17 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
           {content.status === "media" && (
             <MediaPlayer
               kind={content.kind}
-              src={buildFileLinkMediaUrl({
-                sessionId: target.sessionId,
-                path: content.absolutePath,
-                isRelative: false,
-                version: content.version,
-              })}
+              target={mediaTarget(content)}
+              // A docked viewer's place closes with it, so there a film goes to a window instead.
+              onFloat={
+                docked
+                  ? undefined
+                  : (floats, video) => {
+                      // Closing the floating film pauses it; sending it back to Takode leaves it playing.
+                      if (floats || !video.paused) onFloating(floats);
+                      else onClose();
+                    }
+              }
               name={name}
             />
           )}
@@ -313,6 +373,7 @@ function ViewerHeader({
   line,
   save,
   markdownRef,
+  playOutside,
   onClose,
 }: {
   name: string;
@@ -323,6 +384,8 @@ function ViewerHeader({
   line?: number;
   save?: boolean;
   markdownRef: RefObject<HTMLDivElement | null>;
+  /** Plays a film outside the viewer. */
+  playOutside: ReactNode;
   onClose: () => void;
 }) {
   // The remote host holding the file, or null for the server's machine; undefined until resolved.
@@ -365,6 +428,7 @@ function ViewerHeader({
             />
           </span>
         )}
+        {playOutside}
         {loaded && info?.isFile && (
           <FileDownloadButton
             info={info}
@@ -409,6 +473,72 @@ function ViewerHeader({
         </button>
       </div>
     </div>
+  );
+}
+
+/** Out of sight but still drawn: browsers stop a floating video whose place in the page is gone. */
+const FLOATING_VIEWER_CLASS = "pointer-events-none fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0";
+
+/**
+ * Plays the film beside the conversation: in a window of its own, or on a phone, which has none,
+ * floating over the screen. Nothing where the browser can do neither.
+ */
+function PlayOutsideButton({
+  kind,
+  viewerRef,
+  openWindow,
+}: {
+  kind: "video" | "audio";
+  viewerRef: RefObject<HTMLElement | null>;
+  openWindow: (picture?: { width: number; height: number }) => void;
+}) {
+  const [refused, setRefused] = useState(false);
+  const inWindow = canOpenMediaWindow();
+  if (!inWindow && (kind === "audio" || !canFloatVideo())) return null;
+  const label = inWindow ? "Open in new window" : refused ? "Didn't float: retry" : "Play over Takode";
+  const run = () => {
+    const video = viewerRef.current?.querySelector("video") ?? null;
+    if (inWindow) return openWindow(video ? { width: video.videoWidth, height: video.videoHeight } : undefined);
+    if (!video) return;
+    setRefused(false);
+    floatVideo(video).catch((error: unknown) => {
+      console.warn("[file-viewer] The video did not float:", error);
+      setRefused(true);
+    });
+  };
+  return (
+    <button
+      type="button"
+      onClick={run}
+      className={
+        refused
+          ? HEADER_BUTTON_CLASS
+          : "inline-flex h-8 w-8 items-center justify-center rounded-lg text-cc-muted hover:bg-cc-hover hover:text-cc-fg transition-colors cursor-pointer"
+      }
+      aria-label={label}
+      title={label}
+      data-testid="play-outside-viewer"
+    >
+      {refused ? (
+        label
+      ) : (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="h-4 w-4">
+          {inWindow ? (
+            <path
+              d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <path
+              d="M14 7V4a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3.5M8.5 9.5h5.5v4H8.5z"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+        </svg>
+      )}
+    </button>
   );
 }
 

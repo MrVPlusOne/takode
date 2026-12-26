@@ -56,6 +56,7 @@ import {
 } from "./utils/secondary-view.js";
 import { SecondaryViewArea } from "./components/SecondaryViewArea.js";
 import { ArtifactWindow } from "./components/library/ArtifactWindow.js";
+import { MediaWindow } from "./components/MediaWindow.js";
 import { openTerminalForCurrentSession } from "./utils/terminal-window.js";
 import { parseTerminalWindowHash } from "./utils/terminal-window-hash.js";
 import { UserContentNotice } from "./components/UserContentNotice.js";
@@ -1135,6 +1136,15 @@ export default function App() {
         <FileViewerHost />
         <InAppPageViewerHost />
         <GuidedReviewViewerHost />
+      </>
+    );
+  }
+
+  if (route.page === "media-window") {
+    return (
+      <>
+        <AppTooltips />
+        <MediaWindow key={location.hash} target={route.target} />
       </>
     );
   }

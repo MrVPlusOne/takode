@@ -76,6 +76,9 @@ import {
   type FileLinkActionTarget,
   type FileLinkResolveResponse,
 } from "../api/file-link-actions.js";
+import { fileLinkMediaType } from "../../shared/file-link-media.js";
+import { isNewWindowClick, newWindowClickLabel } from "../utils/artifact-window.js";
+import { canOpenMediaWindow, openMediaWindow } from "../utils/media-window.js";
 import { wrapSpacedFileLinkDestinations } from "../utils/markdown-file-link-destinations.js";
 import { separateLazyLines } from "../utils/markdown-lazy-lines.js";
 import { REMARK_GFM_OPTIONS } from "../utils/markdown-syntax.js";
@@ -1335,6 +1338,7 @@ function FileMarkdownLink({
   }, [actionTarget, target.endLine, target.line]);
 
   const opensInBrowser = opensInBrowserTab(target.path);
+  const opensInWindow = canOpenMediaWindow() && fileLinkMediaType(target.path) !== null;
   const onClick = useCallback(
     (e: MouseEvent<HTMLAnchorElement>) => {
       if (stopPropagation) e.stopPropagation();
@@ -1342,9 +1346,20 @@ function FileMarkdownLink({
       e.preventDefault();
       // An image the message already previews opens in that preview's viewer.
       if (imagePathLinks?.open({ path: target.path, isRelative: target.isRelative })) return;
+      // Cmd/Ctrl-click: a film in a window of its own, as artifacts open.
+      if (opensInWindow && isNewWindowClick(e)) return openMediaWindow(actionTarget);
       void openDefaultTarget();
     },
-    [actionTarget, imagePathLinks, openDefaultTarget, opensInBrowser, stopPropagation, target.isRelative, target.path],
+    [
+      actionTarget,
+      imagePathLinks,
+      opensInWindow,
+      openDefaultTarget,
+      opensInBrowser,
+      stopPropagation,
+      target.isRelative,
+      target.path,
+    ],
   );
 
   const locationSuffix = formatFileLinkLocation(target);
@@ -1393,6 +1408,12 @@ function FileMarkdownLink({
   }, [actionTarget]);
   const menuItems = useMemo<ContextMenuItem[]>(() => {
     const items: ContextMenuItem[] = [];
+    if (opensInWindow) {
+      items.push({
+        label: `Open in new window (${newWindowClickLabel()})`,
+        onClick: () => openMediaWindow(actionTarget),
+      });
+    }
     if (editorOpen?.kind === "available") items.push({ label: editorOpen.label, onClick: openInEditor });
     if (editorOpen?.kind === "unavailable") {
       items.push({
@@ -1441,7 +1462,8 @@ function FileMarkdownLink({
     }
     return items;
   }, [
-    actionTarget.sessionId,
+    actionTarget,
+    opensInWindow,
     copyBackendResolvedPath,
     editorOpen,
     fileInfo,

@@ -1488,6 +1488,24 @@ describe("MarkdownContent quest links", () => {
     expect(mockDownloadFileLink).toHaveBeenCalledTimes(2);
   });
 
+  // A film can go straight to a window of its own, by its link's menu or a Cmd/Ctrl-click.
+  it("opens a film in its own window from its link", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    mockResolveFileLinkAction.mockResolvedValue({ absolutePath: "/repo/out/clip.mp4", exists: true, isFile: true });
+    setRepoSession();
+    render(<MarkdownContent text="[clip](file:out/clip.mp4) and [notes](file:out/notes.txt)" />);
+    const link = screen.getByRole("link", { name: "clip" });
+    fireEvent.click(link, { ctrlKey: true });
+    expect(String(open.mock.calls[0]![0])).toContain("#/media?path=out%2Fclip.mp4");
+    fireEvent.contextMenu(link, { clientX: 10, clientY: 12 });
+    fireEvent.click(await screen.findByText(/^Open in new window/));
+    expect(open).toHaveBeenCalledTimes(2);
+    fireEvent.contextMenu(screen.getByRole("link", { name: "notes" }), { clientX: 10, clientY: 12 });
+    await screen.findByText("Copy File Path");
+    expect(screen.queryByText(/^Open in new window/)).toBeNull();
+    open.mockRestore();
+  });
+
   // On a phone the menu saves through the share sheet. When a slow fetch outlasts the tap's
   // permission to open the sheet, the file opens in the viewer, whose Save gives it a fresh tap.
   it("saves a linked file through the share sheet on a phone, falling back to the viewer", async () => {

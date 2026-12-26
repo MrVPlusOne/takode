@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store.js";
 import type { SdkSessionInfo, SessionNotification } from "../types.js";
+import { inArtifactWindow } from "./artifact-window.js";
+import { inMediaWindow } from "./media-window.js";
 import { countGlobalNeedsInputNotifications } from "./global-needs-input.js";
 import { showAppBadge } from "./web-push.js";
 
@@ -37,7 +39,8 @@ export function useDocumentTitleAttention(): void {
     const needsInputCount = getDocumentTitleAttentionCount({ sdkSessions, sessionNotifications });
     const suffix = import.meta.env.DEV ? "[DEV] Takode" : "Takode";
     const base = serverName ? `${serverName} — ${suffix}` : suffix;
-    document.title = formatDocumentTitle(base, needsInputCount);
+    // A window for one artifact or film is named after it.
+    if (!inArtifactWindow() && !inMediaWindow()) document.title = formatDocumentTitle(base, needsInputCount);
     showAppBadge(needsInputCount);
   }, [serverName, sessionNotifications, sdkSessions]);
 }
