@@ -3,7 +3,7 @@ import type { Batch, BatchItem } from "../shared/batches.js";
 import { councilMemberName } from "../shared/council.js";
 import { BatchManager, BATCH_SWEEP_INTERVAL_MS } from "./batch-manager.js";
 import { configureBatches } from "./batch-registry.js";
-import { dropTranscripts, preserveTranscript } from "./batch-transcripts.js";
+import { dropOriginal, dropTranscripts, preserveTranscript } from "./batch-transcripts.js";
 import { getPauseState } from "./session-pause.js";
 import { BatchStore } from "./batch-store.js";
 import type { CliLauncher } from "./cli-launcher.js";
@@ -107,6 +107,7 @@ export async function startBatchService(input: {
     },
     preserveTranscript: (sessionId, name) => preserveTranscript(launcher, sessionId, name),
     dropTranscripts,
+    dropOriginal: (sessionId, batchId, stoppedAt) => dropOriginal(launcher, sessionId, batchId, stoppedAt),
     retireSession: async (sessionId, summary, source, discardUncommitted) => {
       const session = wsBridge.getSession(sessionId);
       if (session?.isGenerating) await wsBridge.interruptSession(sessionId, "system").catch(() => undefined);

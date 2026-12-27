@@ -1085,13 +1085,7 @@ describe("budgets and creation", () => {
 
 describe("closed batches that keep work", () => {
   it("never drops a closed batch while an item session is kept for its uncommitted work, and lists it", async () => {
-    const dropped: string[] = [];
-    const manager = harness({
-      readCheckout: async () => ({ commit: "c0ffee", uncommitted: 3 }),
-      dropTranscripts: async (batchId) => {
-        dropped.push(batchId);
-      },
-    });
+    const manager = harness({ readCheckout: async () => ({ commit: "c0ffee", uncommitted: 3 }) });
     await manager.start();
     const batch = await manager.create(input({ items: [{ key: "k", brief: "k" }] }), leader);
     await settleAsync();
@@ -1107,16 +1101,11 @@ describe("closed batches that keep work", () => {
     expect(second.get(batch.id)).toBeDefined();
     expect(retired).toHaveLength(0);
 
-    // Once the user archives the kept session, the old batch and its transcripts go.
+    // Once the user archives the kept session, the old batch goes.
     sessions.delete(started[0]!);
-    const third = harness({
-      dropTranscripts: async (batchId) => {
-        dropped.push(batchId);
-      },
-    });
+    const third = harness();
     await third.start();
     expect(third.get(batch.id)).toBeUndefined();
-    expect(dropped).toEqual([batch.id]);
   });
 
   it("leaves alone item sessions of batches no longer on record", async () => {
@@ -1132,7 +1121,10 @@ describe("transcripts of batches that stopped", () => {
 
   it("deletes them a month after the batch last ran, though nobody closed it, and keeps the reports", async () => {
     const dropped: string[] = [];
-    const manager = harness({ dropTranscripts: async (batchId) => void dropped.push(batchId) });
+    const manager = harness({
+      dropOriginal: async (sessionId, batchId) => void dropped.push(`${sessionId} of ${batchId}`),
+      dropTranscripts: async (batchId) => void dropped.push(batchId),
+    });
     await manager.start();
     const batch = await manager.create(input({ items: [{ key: "a", brief: "a" }] }), leader);
     await settleAsync();
@@ -1148,14 +1140,14 @@ describe("transcripts of batches that stopped", () => {
 
     now += 2 * DAY;
     await manager.sweep();
-    expect(dropped).toEqual([batch.id]);
+    expect(dropped).toEqual([`${started[0]} of ${batch.id}`, batch.id]);
     expect(manager.get(batch.id)!.closedAt).toBeUndefined();
     expect(item(manager, batch.id, "a")).toMatchObject({ brief: "a", report: expect.stringContaining("Figure a") });
     expect(item(manager, batch.id, "a").transcript).toBeUndefined();
 
-    // Deleted once: later checks leave the folder alone.
+    // Deleted once: later checks leave the files alone.
     await manager.sweep();
-    expect(dropped).toHaveLength(1);
+    expect(dropped).toHaveLength(2);
   });
 
   it("keeps them while an item runs, and tries again when they could not be deleted", async () => {
@@ -1192,10 +1184,39 @@ describe("transcripts of batches that stopped", () => {
     expect(dropTranscripts).toHaveBeenCalledTimes(2);
     expect(item(manager, batch.id, "a").transcript).toBeUndefined();
 
-    // An item archived this late keeps none, since the next check would delete it.
+    // An item archived only now goes with the next check.
     await manager.mark(batch.id, ["b"], "merged", leader);
+    await manager.sweep();
     expect(item(manager, batch.id, "b")).toMatchObject({ archived: true });
     expect(item(manager, batch.id, "b").transcript).toBeUndefined();
+  });
+
+  it("keeps a closed batch until an offline machine's originals are deleted, for at most another month", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const dropOriginal = vi.fn().mockRejectedValue(new Error("Host is offline"));
+    const dropped: string[] = [];
+    const deps = { dropOriginal, dropTranscripts: async (batchId: string) => void dropped.push(batchId) };
+    const manager = harness(deps);
+    await manager.start();
+    const batch = await manager.create(input({ items: [{ key: "a", brief: "a" }] }), leader);
+    await settleAsync();
+    finish(started[0]!, "Done\n\nFigure a is drawn.");
+    await manager.sweep();
+    await manager.close(batch.id, leader);
+
+    now += 31 * DAY;
+    // A server started just then must not forget the batch before its conversations are deleted.
+    const second = harness(deps);
+    await second.start();
+    await second.sweep();
+    expect(dropOriginal).toHaveBeenCalled();
+    expect(second.get(batch.id)).toBeDefined();
+    expect(dropped).toEqual([]);
+
+    now += 30 * DAY;
+    await second.sweep();
+    expect(dropped).toEqual([batch.id]);
+    expect(second.get(batch.id)).toBeUndefined();
   });
 });
 

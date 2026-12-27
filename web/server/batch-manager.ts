@@ -3,6 +3,7 @@ import {
   type BatchBudget,
   type BatchDefaults,
   type BatchItem,
+  type BatchItemAttempt,
   type BatchItemDecision,
   type BatchItemSpec,
   type BatchWake,
@@ -146,11 +147,16 @@ export interface BatchManagerDeps {
   readCheckout: (item: BatchItem, sessionId: string) => Promise<{ commit?: string; uncommitted?: number } | null>;
   /**
    * Keep the session's full conversation, as its backend wrote it, in a lasting place (backends
-   * delete old transcripts) under `name`; returns its path there, or undefined when there is none.
+   * delete old transcripts) under `name`; returns where it is, or undefined when there is none.
    */
   preserveTranscript: (sessionId: string, name: string) => Promise<string | undefined>;
   /** Delete the transcripts kept for a batch. */
   dropTranscripts?: (batchId: string) => Promise<void>;
+  /**
+   * Delete the backend's own file of an archived item's conversation, unless the session was used
+   * after its batch stopped at `stoppedAt` or something else needs it; fails while its machine is offline.
+   */
+  dropOriginal?: (sessionId: string, batchId: string, stoppedAt: number) => Promise<void>;
   /**
    * Archive an item's session, keeping only `summary` of its stored conversation. Its worktree goes
    * only when it holds no uncommitted files, unless `discardUncommitted`.
@@ -231,6 +237,8 @@ export class BatchManager {
   private readonly nudged = new Set<string>();
   /** Running items whose process is gone, and since when. */
   private readonly processGoneSince = new Map<string, number>();
+  /** Batches whose old conversations could not be deleted, logged once each. */
+  private readonly dropFailures = new Set<string>();
   /** Owners whose last turn the user or leader interrupted: their reports wait (until when). */
   private readonly ownerHeldUntil = new Map<string, number>();
   private readonly pumps = new Map<string, Promise<void>>();
@@ -904,9 +912,9 @@ export class BatchManager {
       }
     }
     const data = await this.deps.store.load();
+    await this.dropOldTranscripts();
     this.prune(data);
     this.batches = data.batches;
-    await this.dropOldTranscripts();
     await this.deps.store.save();
   }
 
@@ -1233,11 +1241,9 @@ export class BatchManager {
         return;
       }
     }
-    if (!this.transcriptsExpired(batch)) {
-      item.transcript ??= await this.deps
-        .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
-        .catch(() => undefined);
-    }
+    item.transcript ??= await this.deps
+      .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
+      .catch(() => undefined);
     if (batch.council) {
       await this.archiveItem(batch, item, await this.councils.archiveNote(batch, item), {
         source: COUNCIL_MESSAGE_SOURCE,
@@ -1470,41 +1476,48 @@ export class BatchManager {
     return num != null ? ` #${num}` : "";
   }
 
-  /** Whether nothing of the batch runs and nothing has for so long that its transcripts go. */
-  private transcriptsExpired(batch: Batch): boolean {
-    if (batch.items.some((item) => item.state === "starting" || item.state === "running")) return false;
-    const activeAt = Math.max(batch.createdAt, ...batch.items.map(itemActiveAt));
-    return activeAt <= this.now() - TRANSCRIPT_KEEP_MS;
-  }
-
-  /** Delete the transcripts of batches that stopped long ago, many of which nobody ever closes. */
+  /**
+   * Delete the conversations of batches that stopped long ago, many of which nobody ever closes:
+   * the backends' own files, then the transcripts kept here.
+   */
   private async dropOldTranscripts(): Promise<void> {
     for (const batch of this.batches) {
-      const kept = batch.items.flatMap((item) => [item, ...(item.attempts ?? [])]).filter((run) => run.transcript);
-      if (kept.length === 0 || !this.transcriptsExpired(batch)) continue;
+      const kept = keptTranscripts(batch);
+      if (kept.length === 0) continue;
+      if (batch.items.some((item) => item.state === "starting" || item.state === "running")) continue;
+      const stoppedAt = Math.max(batch.createdAt, ...batch.items.map(itemActiveAt));
+      const quietMs = this.now() - stoppedAt;
+      if (quietMs < TRANSCRIPT_KEEP_MS) continue;
+      // Tried again by the next sweeps, such as once an offline machine is back; one gone for good is given up.
+      const givenUp = quietMs >= 2 * TRANSCRIPT_KEEP_MS;
       try {
+        for (const run of kept) {
+          if (!run.sessionId) continue;
+          await this.deps.dropOriginal?.(run.sessionId, batch.id, stoppedAt).catch((error) => {
+            if (!givenUp) throw error;
+          });
+        }
         await this.deps.dropTranscripts?.(batch.id);
         for (const run of kept) delete run.transcript;
-        console.log(`[batches] Deleted ${kept.length} transcripts of ${batch.id}, which has not run for a month`);
+        console.log(`[batches] Deleted ${kept.length} conversations of ${batch.id}, which has not run for a month`);
       } catch (error) {
-        console.error(`[batches] Could not delete transcripts of ${batch.id}:`, error);
+        if (this.dropFailures.has(batch.id)) continue;
+        this.dropFailures.add(batch.id);
+        console.error(`[batches] Could not delete the conversations of ${batch.id} yet:`, error);
       }
     }
   }
 
-  /** Drop batches closed long ago, and any transcripts left of them, unless they still keep work. */
+  /** Drop batches closed long ago, once their conversations are deleted, unless they still keep work. */
   private prune(data: { batches: Batch[] }): void {
     const cutoff = this.now() - CLOSED_BATCH_KEEP_MS;
-    const dropped = data.batches.filter(
-      (batch) => batch.closedAt && batch.closedAt <= cutoff && this.keptSessions(batch).length === 0,
+    data.batches = data.batches.filter(
+      (batch) =>
+        !batch.closedAt ||
+        batch.closedAt > cutoff ||
+        this.keptSessions(batch).length > 0 ||
+        keptTranscripts(batch).length > 0,
     );
-    if (dropped.length === 0) return;
-    data.batches = data.batches.filter((batch) => !dropped.includes(batch));
-    for (const batch of dropped) {
-      void this.deps
-        .dropTranscripts?.(batch.id)
-        .catch((error) => console.error(`[batches] Could not delete transcripts of ${batch.id}:`, error));
-    }
   }
 
   /**
@@ -1652,6 +1665,11 @@ function newItems(specs: BatchItemSpec[], existing: BatchItem[], now: number, ad
       addedBy,
     };
   });
+}
+
+/** The batch's attempts, current and earlier, whose transcript is still kept. */
+function keptTranscripts(batch: Batch): (BatchItem | BatchItemAttempt)[] {
+  return batch.items.flatMap((item) => [item, ...(item.attempts ?? [])]).filter((run) => run.transcript);
 }
 
 /** The item's latest sign of life, over all its attempts. */
