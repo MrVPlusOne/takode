@@ -1,0 +1,91 @@
+import { exec } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropTranscripts, preserveTranscript } from "./batch-transcripts.js";
+
+/**
+ * Where batch items' transcripts are kept, against real files in the test run's disposable home.
+ * Machines are fakes that run the real commands here; the remote one records them.
+ */
+
+const remote = vi.hoisted(() => ({ hostId: "host-1", commands: [] as string[] }));
+
+vi.mock("./remote-host/session-machine.js", () => ({
+  machineFor: (hostId?: string) => ({
+    exec: async (command: string) => {
+      if (hostId === remote.hostId) remote.commands.push(command);
+      return promisify(exec)(command, { maxBuffer: 4 * 1024 * 1024 });
+    },
+    stat: (path: string) => stat(path),
+  }),
+}));
+
+const cliSessionId = randomUUID();
+const original = join(homedir(), ".claude", "projects", "-work-demo", `${cliSessionId}.jsonl`);
+const kept = join(homedir(), ".companion", "batches", "transcripts", "bt-demo", "a-1.jsonl");
+
+function launcherWith(hostId?: string) {
+  return { getSession: () => ({ cliSessionId, backendType: "claude-sdk", hostId }) } as unknown as Parameters<
+    typeof preserveTranscript
+  >[0];
+}
+
+async function writeOriginal(text: string) {
+  await mkdir(dirname(original), { recursive: true });
+  await writeFile(original, text);
+}
+
+afterEach(async () => {
+  remote.commands.length = 0;
+  await rm(original, { force: true });
+  await dropTranscripts("bt-demo");
+});
+
+describe("preserveTranscript", () => {
+  it("links a conversation that ran here, which outlives the backend deleting its own file", async () => {
+    await writeOriginal('{"n":1}\n');
+    expect(await preserveTranscript(launcherWith(), "s", "bt-demo/a-1")).toBe(kept);
+    expect((await stat(kept)).ino).toBe((await stat(original)).ino);
+
+    await rm(original);
+    expect(await readFile(kept, "utf8")).toBe('{"n":1}\n');
+  });
+
+  it("never empties an original an earlier link points to", async () => {
+    await writeOriginal('{"n":1}\n');
+    await preserveTranscript(launcherWith(), "s", "bt-demo/a-1");
+    await appendFile(original, '{"n":2}\n');
+    // Kept again, now as a copy: the old link must go before anything is written.
+    await preserveTranscript(launcherWith(remote.hostId), "s", "bt-demo/a-1");
+    expect(await readFile(original, "utf8")).toBe('{"n":1}\n{"n":2}\n');
+    expect(await readFile(kept, "utf8")).toBe('{"n":1}\n{"n":2}\n');
+    expect((await stat(kept)).ino).not.toBe((await stat(original)).ino);
+  });
+
+  it("copies one from another machine, in pieces", async () => {
+    // Just over one 1 MiB piece, so it takes two.
+    const text = `${"x".repeat(1024 * 1024)}\nend\n`;
+    await writeOriginal(text);
+    await preserveTranscript(launcherWith(remote.hostId), "s", "bt-demo/a-1");
+    expect(await readFile(kept, "utf8")).toBe(text);
+    expect(remote.commands.filter((command) => command.startsWith("dd "))).toHaveLength(2);
+  });
+
+  it("keeps nothing when the backend has no file for the session", async () => {
+    expect(await preserveTranscript(launcherWith(), "s", "bt-demo/a-1")).toBeUndefined();
+  });
+});
+
+describe("dropTranscripts", () => {
+  it("deletes the batch's transcripts and leaves the backend's own file", async () => {
+    await writeOriginal('{"n":1}\n');
+    await preserveTranscript(launcherWith(), "s", "bt-demo/a-1");
+    await dropTranscripts("bt-demo");
+    await expect(stat(kept)).rejects.toThrow();
+    expect(await readFile(original, "utf8")).toBe('{"n":1}\n');
+  });
+});

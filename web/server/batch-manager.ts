@@ -47,9 +47,11 @@ export const ITEM_PROMPT_WAIT_MS = 30 * 60_000;
 const ITEM_PROCESS_GONE_MS = 2 * 60_000;
 /** Reports wait this long after the user or the leader interrupted the owner, unless its next turn ends first. */
 const OWNER_INTERRUPT_HOLD_MS = 10 * 60_000;
+/** A batch, closed or not, that has not run for this long loses its items' transcripts; briefs and reports stay. */
+const TRANSCRIPT_KEEP_MS = 30 * 24 * 60 * 60_000;
 /**
- * Closed batches are kept this long (with their transcript copies) for `batch list --all` and
- * reading items later, then dropped, unless an item session is still kept for its work.
+ * Closed batches are kept this long for `batch list --all` and reading items later, then dropped,
+ * unless an item session is still kept for its work.
  */
 const CLOSED_BATCH_KEEP_MS = 30 * 24 * 60 * 60_000;
 /** Pool slots are renewed by every sweep and lapse this long after the last one (a stopped server). */
@@ -143,11 +145,11 @@ export interface BatchManagerDeps {
   /** A worktree item's commit and uncommitted file count; throws, or gives no count, when it cannot tell. */
   readCheckout: (item: BatchItem, sessionId: string) => Promise<{ commit?: string; uncommitted?: number } | null>;
   /**
-   * Copy the session's full conversation, as its backend wrote it, to a lasting place (backends
-   * delete old transcripts) under `name`; returns the copy's path, or undefined when there is none.
+   * Keep the session's full conversation, as its backend wrote it, in a lasting place (backends
+   * delete old transcripts) under `name`; returns its path there, or undefined when there is none.
    */
   preserveTranscript: (sessionId: string, name: string) => Promise<string | undefined>;
-  /** Delete the transcript copies of a batch that is dropped. */
+  /** Delete the transcripts kept for a batch. */
   dropTranscripts?: (batchId: string) => Promise<void>;
   /**
    * Archive an item's session, keeping only `summary` of its stored conversation. Its worktree goes
@@ -375,10 +377,7 @@ export class BatchManager {
         .filter((batch) => batch.items.some((item) => !FINISHED_ITEM_STATES.has(item.state)) && !this.pilotDone(batch))
         .concat(running)
         .map((batch) => {
-          const activeAt = Math.max(
-            batch.createdAt,
-            ...batch.items.map((item) => Math.max(item.lastActivityAt ?? 0, item.startedAt ?? 0, item.endedAt ?? 0)),
-          );
+          const activeAt = Math.max(batch.createdAt, ...batch.items.map(itemActiveAt));
           return {
             taskId: `batch:${batch.id}`,
             ...(batch.council ? { council: { id: batch.id, threadKey: batch.questId } } : {}),
@@ -907,6 +906,7 @@ export class BatchManager {
     const data = await this.deps.store.load();
     this.prune(data);
     this.batches = data.batches;
+    await this.dropOldTranscripts();
     await this.deps.store.save();
   }
 
@@ -1218,7 +1218,7 @@ export class BatchManager {
   }
 
   /**
-   * Archive an item's session, keeping its brief, its report, a lasting copy of its full transcript
+   * Archive an item's session, keeping its brief, its report, its full transcript for a while
    * and (Takode's archive does it) its branch's commit under the archived ref. An item whose
    * worktree has uncommitted files, or cannot be checked, is only stopped, unless `discard`.
    */
@@ -1233,9 +1233,11 @@ export class BatchManager {
         return;
       }
     }
-    item.transcript ??= await this.deps
-      .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
-      .catch(() => undefined);
+    if (!this.transcriptsExpired(batch)) {
+      item.transcript ??= await this.deps
+        .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
+        .catch(() => undefined);
+    }
     if (batch.council) {
       await this.archiveItem(batch, item, await this.councils.archiveNote(batch, item), {
         source: COUNCIL_MESSAGE_SOURCE,
@@ -1246,7 +1248,7 @@ export class BatchManager {
       `${BATCH_MESSAGE_TAG} Item ${item.key} of batch ${batch.name} (${item.state}${item.decision ? `, ${item.decision}` : ""}).`,
       "Takode kept only its brief and its final report when it archived this session.",
       item.transcript
-        ? `A copy of the full transcript is in ${item.transcript} on the Takode server's machine, kept until the batch is dropped a month after it closes.`
+        ? `The full transcript is in ${item.transcript} on the Takode server's machine, until the batch has not run for a month.`
         : "",
       item.branch ? `Its branch's commits are kept under ${archivedRef(item.branch)}.` : "",
     ]
@@ -1468,7 +1470,29 @@ export class BatchManager {
     return num != null ? ` #${num}` : "";
   }
 
-  /** Drop batches closed long ago, and their transcript copies, unless they still keep work. */
+  /** Whether nothing of the batch runs and nothing has for so long that its transcripts go. */
+  private transcriptsExpired(batch: Batch): boolean {
+    if (batch.items.some((item) => item.state === "starting" || item.state === "running")) return false;
+    const activeAt = Math.max(batch.createdAt, ...batch.items.map(itemActiveAt));
+    return activeAt <= this.now() - TRANSCRIPT_KEEP_MS;
+  }
+
+  /** Delete the transcripts of batches that stopped long ago, many of which nobody ever closes. */
+  private async dropOldTranscripts(): Promise<void> {
+    for (const batch of this.batches) {
+      const kept = batch.items.flatMap((item) => [item, ...(item.attempts ?? [])]).filter((run) => run.transcript);
+      if (kept.length === 0 || !this.transcriptsExpired(batch)) continue;
+      try {
+        await this.deps.dropTranscripts?.(batch.id);
+        for (const run of kept) delete run.transcript;
+        console.log(`[batches] Deleted ${kept.length} transcripts of ${batch.id}, which has not run for a month`);
+      } catch (error) {
+        console.error(`[batches] Could not delete transcripts of ${batch.id}:`, error);
+      }
+    }
+  }
+
+  /** Drop batches closed long ago, and any transcripts left of them, unless they still keep work. */
   private prune(data: { batches: Batch[] }): void {
     const cutoff = this.now() - CLOSED_BATCH_KEEP_MS;
     const dropped = data.batches.filter(
@@ -1628,6 +1652,12 @@ function newItems(specs: BatchItemSpec[], existing: BatchItem[], now: number, ad
       addedBy,
     };
   });
+}
+
+/** The item's latest sign of life, over all its attempts. */
+function itemActiveAt(item: BatchItem): number {
+  const attempts = (item.attempts ?? []).flatMap((attempt) => [attempt.startedAt ?? 0, attempt.endedAt ?? 0]);
+  return Math.max(item.lastActivityAt ?? 0, item.startedAt ?? 0, item.endedAt ?? 0, ...attempts);
 }
 
 /** Keep the attempt that ended in the item's history, then make it a fresh queued item. */

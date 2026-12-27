@@ -1127,6 +1127,78 @@ describe("closed batches that keep work", () => {
   });
 });
 
+describe("transcripts of batches that stopped", () => {
+  const DAY = 24 * 60 * 60_000;
+
+  it("deletes them a month after the batch last ran, though nobody closed it, and keeps the reports", async () => {
+    const dropped: string[] = [];
+    const manager = harness({ dropTranscripts: async (batchId) => void dropped.push(batchId) });
+    await manager.start();
+    const batch = await manager.create(input({ items: [{ key: "a", brief: "a" }] }), leader);
+    await settleAsync();
+    finish(started[0]!, "Done\n\nFigure a is drawn.");
+    await manager.sweep();
+    await manager.mark(batch.id, ["a"], "merged", leader);
+    expect(item(manager, batch.id, "a").transcript).toBe(`/kept/${batch.id}/a-1.jsonl`);
+    expect(retired[0]!.summary).toContain("until the batch has not run for a month");
+
+    now += 29 * DAY;
+    await manager.sweep();
+    expect(dropped).toEqual([]);
+
+    now += 2 * DAY;
+    await manager.sweep();
+    expect(dropped).toEqual([batch.id]);
+    expect(manager.get(batch.id)!.closedAt).toBeUndefined();
+    expect(item(manager, batch.id, "a")).toMatchObject({ brief: "a", report: expect.stringContaining("Figure a") });
+    expect(item(manager, batch.id, "a").transcript).toBeUndefined();
+
+    // Deleted once: later checks leave the folder alone.
+    await manager.sweep();
+    expect(dropped).toHaveLength(1);
+  });
+
+  it("keeps them while an item runs, and tries again when they could not be deleted", async () => {
+    const dropTranscripts = vi.fn().mockRejectedValueOnce(new Error("disk busy")).mockResolvedValue(undefined);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const manager = harness({ dropTranscripts });
+    await manager.start();
+    const batch = await manager.create(
+      input({
+        items: [
+          { key: "a", brief: "a" },
+          { key: "b", brief: "b" },
+        ],
+      }),
+      leader,
+    );
+    await settleAsync();
+    finish(started[0]!, "Done\n\nFigure a is drawn.");
+    await manager.sweep();
+    await manager.mark(batch.id, ["a"], "merged", leader);
+    now += 31 * DAY;
+    // b still works: its session was last heard of just now.
+    sessions.get(started[1]!)!.lastActivityAt = now;
+    await manager.sweep();
+    expect(item(manager, batch.id, "b").state).toBe("running");
+    expect(dropTranscripts).not.toHaveBeenCalled();
+
+    finish(started[1]!, "Done\n\nFigure b is drawn.");
+    await manager.sweep();
+    now += 31 * DAY;
+    await manager.sweep();
+    expect(item(manager, batch.id, "a").transcript).toBeDefined();
+    await manager.sweep();
+    expect(dropTranscripts).toHaveBeenCalledTimes(2);
+    expect(item(manager, batch.id, "a").transcript).toBeUndefined();
+
+    // An item archived this late keeps none, since the next check would delete it.
+    await manager.mark(batch.id, ["b"], "merged", leader);
+    expect(item(manager, batch.id, "b")).toMatchObject({ archived: true });
+    expect(item(manager, batch.id, "b").transcript).toBeUndefined();
+  });
+});
+
 describe("after a restart", () => {
   it("does not fail an item as unanswered while it shows signs of life", async () => {
     // A session taken over late by its node looks idle at first; its activity keeps it waiting.

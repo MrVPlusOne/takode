@@ -443,7 +443,9 @@ export class CouncilRunner {
       `${COUNCIL_MESSAGE_TAG} ${councilMemberName(batch.council!, key)}'s answers in "${batch.council!.title}". Takode kept these and the brief when it archived this session.`,
       ...answers,
       ...(item.transcript
-        ? [`A copy of the full transcript is in ${item.transcript} on the Takode server's machine.`]
+        ? [
+            `The full transcript is in ${item.transcript} on the Takode server's machine, until the council has been over for a month.`,
+          ]
         : []),
     ].join("\n\n");
   }

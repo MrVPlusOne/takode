@@ -105,7 +105,7 @@ export interface BatchItem extends BatchItemSpec {
   commit?: string;
   /** Uncommitted files left in its worktree when it finished. */
   uncommitted?: number;
-  /** Where its backend wrote the full conversation, on the machine it ran on. */
+  /** The archived item's full conversation on the coordinator, until its batch has not run for a month. */
   transcript?: string;
   hostId?: string;
   /** Why it failed or was cancelled, or what it waits for. */
