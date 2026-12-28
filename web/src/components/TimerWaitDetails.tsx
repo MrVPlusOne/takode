@@ -46,17 +46,17 @@ function CheckDetails({ timer, check }: { timer: SessionTimer; check: NonNullabl
   const [folded, toggle] = useRememberedFold("timers:check", true);
   const last = check.lastResult;
   const outcome = !last
-    ? "not checked yet"
+    ? "Not checked yet."
     : last.error
-      ? `could not check ${timeAgo(last.at)} (${last.error})`
+      ? `Could not check ${timeAgo(last.at)} (${last.error}).`
       : last.exitCode === 0
-        ? `passed ${timeAgo(last.at)}`
-        : `not yet, checked ${timeAgo(last.at)}`;
+        ? `Passed ${timeAgo(last.at)}.`
+        : `Not yet, checked ${timeAgo(last.at)}.`;
   const output = last?.output.trim().split(/\r?\n/).slice(-SHOWN_OUTPUT_LINES).join("\n");
   return (
     <div className="space-y-1 text-[11px] text-cc-muted">
       <p className="break-words">
-        Checks {check.host} every {timer.originalSpec}: {outcome}{" "}
+        Takode checks this on {check.host} every {timer.originalSpec} without waking the session. {outcome}{" "}
         <button
           type="button"
           onClick={toggle}
@@ -78,6 +78,11 @@ function CheckDetails({ timer, check }: { timer: SessionTimer; check: NonNullabl
       )}
     </div>
   );
+}
+
+/** The countdown of a timer with a check. It names the check, since a bare countdown reads as the session's next wake. */
+export function nextCheckLabel(nextFireAt: number, timeLeft: string): string {
+  return nextFireAt <= Date.now() ? "checking now" : `next check in ${timeLeft}`;
 }
 
 /** What a waiting timer waits for in a few words, for a small chip; null for a plain timer. */

@@ -13,7 +13,7 @@ import { useSecondaryFeed } from "./secondary-feed.js";
 import { ToolIcon } from "./ToolBlock.js";
 import { compareTimersForDisplay } from "../../shared/timer-events.js";
 import { isAllThreadsKey, MAIN_THREAD_KEY, threadViewShows } from "../utils/thread-projection.js";
-import { formatWaitingSince, TimerWaitDetails } from "./TimerWaitDetails.js";
+import { formatWaitingSince, nextCheckLabel, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 const EMPTY_TIMERS: SessionTimer[] = [];
 const EMPTY_WAITS: SessionWait[] = [];
@@ -161,9 +161,13 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
         <TimerWaitDetails timer={timer} />
         <div className="flex items-center gap-2 text-[11px] text-cc-muted">
           <span className="font-mono">{timer.id}</span>
-          {typeLabel && <span>{typeLabel}</span>}
+          {typeLabel && !timer.check && <span>{typeLabel}</span>}
           <span>
-            {timer.nextFireAt === null ? formatWaitingSince(timer.createdAt) : formatRelativeTime(timer.nextFireAt)}
+            {timer.nextFireAt === null
+              ? formatWaitingSince(timer.createdAt)
+              : timer.check
+                ? nextCheckLabel(timer.nextFireAt, formatRelativeTime(timer.nextFireAt))
+                : formatRelativeTime(timer.nextFireAt)}
           </span>
         </div>
       </div>

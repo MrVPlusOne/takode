@@ -165,7 +165,11 @@ describe("BackgroundChip", () => {
     render(<BackgroundChip sessionId="s1" />);
     fireEvent.click(screen.getByRole("button"));
     const wait = screen.getByTestId("timer-wait");
-    expect(wait).toHaveTextContent("Checks cobalt every 5m: not yet, checked 2m ago");
+    expect(wait).toHaveTextContent(
+      "Takode checks this on cobalt every 5m without waking the session. Not yet, checked 2m ago.",
+    );
+    // A bare countdown read as the session being woken every 5 minutes.
+    expect(screen.getByTestId("waiting-row")).toHaveTextContent(/next check in \d+:\d\d/);
     expect(wait).toHaveTextContent("Reminds the session in 25m if nothing has happened");
     expect(wait).not.toHaveTextContent("grep");
 

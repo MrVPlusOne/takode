@@ -822,7 +822,7 @@ export const TIMER_CREATE_GUIDANCE =
   "To wait for something Takode knows about, use --when: a quest's change running on the server, the next server restart, a quest done, a session finished, a machine online. " +
   "When a recurring timer's point is to see whether something else happened (a job finished, a log reached a stage), give it a --check " +
   "that exits 0 once it has: the server runs it at each tick and wakes you only then, or with its latest result at its reminders. " +
-  "Keep plain timers for clock times, judgment calls and checks only you can do.";
+  "Keep plain timers for clock times, judgment calls and checks only you can do; a leader hands a frequent one to a worker that reports only news.";
 
 /** A delay timer's spec ("in 152h") counts from its creation, so it is shown as "once" to avoid reading as a countdown. */
 export function formatTimerScheduleLabel(timer: Pick<SessionTimerDetail, "type" | "originalSpec">): string {
@@ -854,7 +854,8 @@ export function formatTimerNextFire(epoch: number): string {
 export function printTimerRows(timers: SessionTimerDetail[]): void {
   for (const timer of timers) {
     const parts = [`  ${timer.id}`, formatTimerScheduleLabel(timer), `fires=${timer.fireCount}`];
-    if (timer.nextFireAt !== null) parts.push(`next=${formatTimerNextFire(timer.nextFireAt)}`);
+    if (timer.nextFireAt !== null)
+      parts.push(`${timer.check ? "next check" : "next"}=${formatTimerNextFire(timer.nextFireAt)}`);
     if (timer.threadKey) parts.push(`thread=${timer.threadKey}`);
     if (timer.lastFiredAt) parts.push(`last=${formatTimestampCompact(timer.lastFiredAt)}`);
     console.log(`${parts.join("  ")}  "${formatInlineText(timer.title)}"`);

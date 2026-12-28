@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ActiveTimerSession } from "../api.js";
 import { SessionInlineLink } from "./SessionInlineLink.js";
 import { usePendingAction } from "../hooks/usePendingAction.js";
-import { formatWaitingSince, TimerWaitDetails } from "./TimerWaitDetails.js";
+import { formatWaitingSince, nextCheckLabel, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 function formatRelativeTime(epochMs: number): string {
   const diffMs = epochMs - Date.now();
@@ -52,7 +52,9 @@ function TimerRow({
           <div className="text-sm font-mono-code text-cc-fg">
             {timer.nextFireAt === null
               ? formatWaitingSince(timer.createdAt)
-              : `next in ${formatRelativeTime(timer.nextFireAt)}`}
+              : timer.check
+                ? nextCheckLabel(timer.nextFireAt, formatRelativeTime(timer.nextFireAt))
+                : `next in ${formatRelativeTime(timer.nextFireAt)}`}
           </div>
           {scheduleLabel && <div className="mt-1 text-[11px] text-cc-muted">{scheduleLabel}</div>}
         </div>

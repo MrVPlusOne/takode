@@ -105,7 +105,7 @@ Branches without a saved landing gate (see `takode land gate list`) still land o
 
 ## Session Timers
 
-Use `takode timer create "Check build health" --thread q-N --in 30m` to save a leader timer's destination; `--thread main` selects Main explicitly (fine for routine checks, which report as commentary; a result the user should read goes to a quest's or another thread). Without `--thread`, a new leader timer inherits the current active turn's valid route only while the leader is generating. If no active route is available, specify the destination explicitly. The saved destination survives later thread changes and restarts. Existing timers without a saved destination keep their existing behavior.
+Use `takode timer create "Check build health" --thread q-N --in 30m` to save a leader timer's destination; `--thread main` selects Main explicitly. Without `--thread`, a new leader timer inherits the current active turn's valid route only while the leader is generating. If no active route is available, specify the destination explicitly. The saved destination survives later thread changes and restarts. Existing timers without a saved destination keep their existing behavior.
 
 A firing carries no answer ID: post its result as `[thread:q-N:A]` only when it found something new the user should read. A check that found nothing gets no message, only the thread's updated status line. Do not access another app or start external work merely because a timer fired; existing task authority and permissions still apply.
 
