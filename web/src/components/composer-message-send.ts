@@ -1,6 +1,8 @@
+import { sendMessageWithFiles } from "../api/uploads.js";
 import { useStore } from "../store.js";
 import { sendToSession } from "../ws.js";
 import type { ComposerDraft, PendingUserUpload } from "../types.js";
+import { toSyncedComposerDraft } from "../utils/synced-composer-draft.js";
 import { pendingUserUploadMessage } from "../utils/pending-user-upload-message.js";
 import type { VsCodeSelectionContextPayload } from "../utils/vscode-context.js";
 import { formatReplyContentForAssistant } from "../utils/reply-context.js";
@@ -8,21 +10,51 @@ import { nextPendingUploadId } from "./composer-image-utils.js";
 import { isQuestThreadKey } from "../../shared/thread-routing.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 
+interface DraftRoute {
+  threadKey: string;
+  questId?: string;
+  vscodeSelection?: VsCodeSelectionContextPayload;
+  /** Where the draft is kept, when not the session's main draft (a side chat's composer). */
+  draftKey?: string;
+}
+
+/**
+ * Send a draft with files. The server takes the message at once and passes it on when it has every
+ * file, so the composer is free meanwhile. Resolves to whether the server has it; the draft stays if not.
+ */
+export async function sendDraftWithFiles(
+  sessionId: string,
+  draft: ComposerDraft & { files: NonNullable<ComposerDraft["files"]> },
+  route: DraftRoute,
+): Promise<boolean> {
+  const store = useStore.getState();
+  const draftKey = route.draftKey ?? sessionId;
+  const replyContext = store.replyContexts.get(draftKey);
+  try {
+    await sendMessageWithFiles(sessionId, {
+      id: nextPendingUploadId(),
+      draft: { ...toSyncedComposerDraft(draft)!, files: draft.files },
+      threadKey: route.threadKey,
+      ...(isQuestThreadKey(route.threadKey) ? { questId: route.questId ?? route.threadKey } : {}),
+      ...(route.vscodeSelection ? { vscodeSelection: route.vscodeSelection } : {}),
+      ...(replyContext ? { replyContext } : {}),
+      ...(draftKey !== sessionId ? { draftKey } : {}),
+    });
+  } catch (error) {
+    console.warn("[composer] Could not send a message with files:", error);
+    return false;
+  }
+  clearSentComposerDraft(draftKey, draft.annotations);
+  store.setReplyContext(draftKey, null);
+  store.requestBottomAlignOnNextUserMessage(sessionId);
+  return true;
+}
+
 /**
  * Send a draft. Its pending copy shows until the server has it; sent while disconnected ("retained"),
  * it goes out when the connection is back.
  */
-export function sendComposerDraft(
-  sessionId: string,
-  draft: ComposerDraft,
-  route: {
-    threadKey: string;
-    questId?: string;
-    vscodeSelection?: VsCodeSelectionContextPayload;
-    /** Where the draft is kept, when not the session's main draft (a side chat's composer). */
-    draftKey?: string;
-  },
-): "sent" | "retained" {
+export function sendComposerDraft(sessionId: string, draft: ComposerDraft, route: DraftRoute): "sent" | "retained" {
   const store = useStore.getState();
   const content = draft.text.trim();
   const draftKey = route.draftKey ?? sessionId;

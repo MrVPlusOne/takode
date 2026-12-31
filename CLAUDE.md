@@ -373,6 +373,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `pushover.ts` — Push notification delivery.
   - `traffic-stats.ts` / `usage-limits.ts` — Traffic analytics and the account's reported usage limits.
   - `disk-space-watch.ts` — Asks every machine for its free disk space and tells the leader most active there (and below 10% the user's phone) before it is full; it deletes nothing.
+  - `upload-store.ts` — Files the user attaches that are not pictures (a film from the phone), uploaded in parts that resume where they stopped and kept under `~/.companion/uploads` until the user deletes them in Settings; nothing else may delete a finished one. A message sent before its files are up waits in the session's drafts (`bridge/waiting-messages-controller.ts`).
   - `sleep-inhibitor.ts` — Prevents OS sleep during active sessions.
   - `ripgrep.ts` — Finds the ripgrep binary that server-side file search (`routes/filesystem.ts`) runs.
   - `migration.ts` — The `takode export` / `takode import` archives.

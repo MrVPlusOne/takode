@@ -7,7 +7,9 @@
  * machine, and backups (`backup/backup-snapshot.ts`) keep it off the machine,
  * so adding a store here makes both carry it. Paths are relative to
  * `.companion`. Settings, sessions and memory repos are handled by each
- * caller, because they are rewritten or copied in parts.
+ * caller, because they are rewritten or copied in parts. The files the user
+ * uploaded (`uploads`, `upload-store.ts`) are left out: videos are far too big
+ * for a Git repository, and Settings says so.
  */
 
 /** Folders and files shared by the whole server. */

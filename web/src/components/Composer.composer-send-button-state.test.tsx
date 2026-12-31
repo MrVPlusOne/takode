@@ -612,7 +612,7 @@ describe("Composer send button state", () => {
   it("allows image preparation and queued delivery while the CLI is disconnected", async () => {
     setupMockStore({ isConnected: false, connectionStatus: "connected" });
     const { container } = render(<Composer sessionId="s1" />);
-    const uploadButton = screen.getByTitle("Upload image");
+    const uploadButton = screen.getByTitle("Attach pictures or files");
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
 
     expect(uploadButton.hasAttribute("disabled")).toBe(false);

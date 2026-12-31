@@ -2,6 +2,10 @@ import { VoiceInputIcon } from "./VoiceInputIcon.js";
 import { Spinner } from "./LoadingIndicators.js";
 import type { ReactNode } from "react";
 
+/** A paperclip in a 16 by 16 box. */
+export const PAPERCLIP_PATH =
+  "M13.2 7.4l-5.5 5.5a3.4 3.4 0 0 1-4.8-4.8l5.8-5.8a2.3 2.3 0 0 1 3.2 3.2l-5.7 5.7a1.1 1.1 0 0 1-1.6-1.6l5-5";
+
 function PaperPlaneIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
@@ -104,9 +108,7 @@ export function ComposerMetaToolbar({
             strokeWidth="1.5"
             className="w-5 h-5 sm:w-4 sm:h-4"
           >
-            <rect x="2" y="2" width="12" height="12" rx="2" />
-            <circle cx="5.5" cy="5.5" r="1" fill="currentColor" stroke="none" />
-            <path d="M2 11l3-3 2 2 3-4 4 5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={PAPERCLIP_PATH} strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
 

@@ -26,32 +26,27 @@ export function toLocalImageAttachment(image: LocalImageAttachment): LocalImageA
   };
 }
 
-export function getImageFiles(files: ArrayLike<File> | Iterable<File> | null | undefined): File[] {
-  if (!files) return [];
-  return Array.from(files).filter((file) => file.type.startsWith("image/"));
+/** Formats a browser can turn into one the models read. Other images (SVG, RAW, PSD) are files to work with. */
+const PICTURE_TYPE = /^image\/(jpeg|png|gif|webp|heic|heif|avif|bmp|tiff)$/i;
+
+/** Whether an attached file is a picture for the model to look at, rather than a file for the agent to work with. */
+export function isPicture(file: File): boolean {
+  return PICTURE_TYPE.test(file.type);
 }
 
-export function getPastedImageFiles(e: React.ClipboardEvent): File[] {
-  const items = e.clipboardData?.items;
-  if (!items) return [];
-  const files: File[] = [];
-  for (const item of Array.from(items)) {
-    if (!item.type.startsWith("image/")) continue;
-    const file = item.getAsFile();
-    if (file) files.push(file);
-  }
-  return files;
+export function getPastedFiles(e: React.ClipboardEvent): File[] {
+  return Array.from(e.clipboardData?.items ?? []).flatMap((item) => {
+    const file = item.kind === "file" ? item.getAsFile() : null;
+    return file ? [file] : [];
+  });
 }
 
-export function hasDraggedImageFiles(dataTransfer: DataTransfer | null | undefined): boolean {
-  if (!dataTransfer) return false;
-  if (dataTransfer.items && dataTransfer.items.length > 0) {
-    return Array.from(dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"));
-  }
-  return getImageFiles(dataTransfer.files).length > 0;
+export function hasDraggedFiles(dataTransfer: DataTransfer | null | undefined): boolean {
+  if (dataTransfer?.items?.length) return Array.from(dataTransfer.items).some((item) => item.kind === "file");
+  return (dataTransfer?.files?.length ?? 0) > 0;
 }
 
-export function readFileAsBase64(file: File): Promise<{ base64: string; mediaType: string }> {
+export function readFileAsBase64(file: Blob): Promise<{ base64: string; mediaType: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -81,11 +76,7 @@ export async function ensureSupportedFormat(
     ctx.fillRect(0, 0, img.width, img.height);
     ctx.drawImage(img, 0, 0);
     const converted = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 });
-    const arrayBuf = await converted.arrayBuffer();
-    return {
-      base64: btoa(String.fromCharCode(...new Uint8Array(arrayBuf))),
-      mediaType: "image/jpeg",
-    };
+    return await readFileAsBase64(converted);
   } catch {
     return { base64, mediaType };
   }

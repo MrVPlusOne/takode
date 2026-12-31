@@ -651,6 +651,7 @@ describe("Composer image attachments", () => {
       clipboardData: {
         items: [
           {
+            kind: "file",
             type: imageFile.type,
             getAsFile: () => imageFile,
           },
@@ -676,7 +677,7 @@ describe("Composer image attachments", () => {
     fireEvent(inputCard, dragOverEvent);
 
     expect(dragOverEvent.defaultPrevented).toBe(true);
-    expect(screen.getByText("Drop images to attach")).toBeTruthy();
+    expect(screen.getByText("Drop to attach")).toBeTruthy();
 
     const dropEvent = createEvent.drop(inputCard, { dataTransfer });
     fireEvent(inputCard, dropEvent);
@@ -686,7 +687,7 @@ describe("Composer image attachments", () => {
       expect(screen.getByAltText("drop.png")).toBeTruthy();
     });
     await waitFor(() => {
-      expect(screen.queryByText("Drop images to attach")).toBeNull();
+      expect(screen.queryByText("Drop to attach")).toBeNull();
     });
   });
 
@@ -807,5 +808,37 @@ describe("Composer image attachments", () => {
         deliveryContent: expect.stringContaining(`Attachment 1: ${path}`),
       }),
     );
+  });
+
+  it("uploads a file that is no picture as it is, and sends the message without waiting for it", async () => {
+    // The upload itself is covered in file-uploads.test.ts; here it only has to start and be named.
+    const requests: Array<{ method: string; url: string; body: any }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        requests.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : null });
+        // The film's upload never gets an answer in this test.
+        return url === "/api/uploads" ? new Promise<Response>(() => {}) : Response.json({ sent: false });
+      }),
+    );
+    const { container } = render(<Composer sessionId="s1" />);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput.accept).toBe("");
+    fireEvent.change(fileInput, { target: { files: [makeImageFile("IMG_0042.MOV", "video/quicktime")] } });
+
+    expect(screen.getByTestId("composer-file").textContent).toContain("IMG_0042.MOV");
+    expect(container.querySelector("img")).toBeNull();
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Cut this" } });
+    fireEvent.keyDown(container.querySelector("textarea")!, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => expect(requests.some(({ url }) => url.includes("/waiting-messages/"))).toBe(true));
+    const upload = requests.find(({ url }) => url === "/api/uploads")!;
+    const sent = requests.find(({ url }) => url.includes("/waiting-messages/"))!;
+    expect(sent.body).toMatchObject({
+      draft: { text: "Cut this", files: [{ id: upload.body.id, name: "IMG_0042.MOV" }] },
+      threadKey: "main",
+    });
+    expect(mockSendToSession).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

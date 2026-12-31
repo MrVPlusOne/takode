@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { WaitingMessage } from "../../shared/session-drafts.js";
 import type { PendingCodexInput, PendingUserUpload } from "../types.js";
 
 const mockSendToSession = vi.hoisted(() => vi.fn(() => true));
@@ -24,7 +25,9 @@ vi.mock("react-markdown", () => ({
 vi.mock("remark-gfm", () => ({ default: {} }));
 
 import { PendingMessages } from "./PendingMessages.js";
+import { useFileUploads } from "../file-uploads.js";
 import { useStore } from "../store.js";
+import { waitingMessageAsPending } from "../waiting-messages.js";
 
 const SID = "pending-session";
 
@@ -218,6 +221,53 @@ describe("PendingMessages", () => {
         />,
       );
       expect(screen.queryByTestId("minute-boundary-timestamp")).toBeNull();
+    });
+  });
+
+  describe("a message sent before its files were uploaded", () => {
+    const film = { id: "film-0001", name: "IMG_0042.MOV", size: 200 * 2 ** 20 };
+    const waiting: WaitingMessage = {
+      id: "waiting-1",
+      draft: { text: "Cut this", files: [film] },
+      received: { [film.id]: 50 * 2 ** 20 },
+      createdAt: 5,
+      draftKey: "side-box",
+    };
+    const show = () =>
+      render(<PendingMessages sessionId={SID} uploads={[waitingMessageAsPending(waiting)]} codexInputs={[]} />);
+    const pill = () => screen.getByTestId("waiting-message-status");
+
+    beforeEach(() => useFileUploads.setState({ uploads: {} }));
+
+    it("says how far this tab's upload is, and what the server has when another device has the file", () => {
+      useFileUploads.setState({
+        uploads: {
+          [film.id]: { status: "uploading", sentBytes: 100 * 2 ** 20, size: film.size, bytesPerSecond: 2 ** 20 },
+        },
+      });
+      show();
+      expect(pill().textContent).toContain("Uploading 50% of 200 MB · 2 min left");
+      expect(within(pill()).queryByRole("button", { name: "Continue" })).toBeNull();
+
+      act(() => useFileUploads.setState({ uploads: {} }));
+      expect(pill().textContent).toContain("25% of 200 MB uploaded");
+      expect(within(pill()).getByRole("button", { name: "Continue" })).toBeTruthy();
+    });
+
+    it("goes back to the composer it came from, before what was written there since", async () => {
+      useStore.getState().setComposerDraft("side-box", { text: "And another thing", images: [] });
+      const fetchMock = vi.fn(async () => Response.json({ message: waiting }));
+      vi.stubGlobal("fetch", fetchMock);
+      show();
+      fireEvent.click(within(pill()).getByRole("button", { name: "Cancel" }));
+      await waitFor(() =>
+        expect(useStore.getState().composerDrafts.get("side-box")).toMatchObject({
+          text: "Cut this\n\nAnd another thing",
+          files: [film],
+        }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(`/api/sessions/${SID}/waiting-messages/waiting-1`, { method: "DELETE" });
+      vi.unstubAllGlobals();
     });
   });
 });

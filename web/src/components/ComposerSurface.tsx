@@ -7,6 +7,8 @@ import type { RefObject, ReactNode } from "react";
 import { Lightbox } from "./Lightbox.js";
 import { ChatTextBox } from "./ChatTextBox.js";
 import { useChatTextBoxMode } from "./chat-text-box-mode.js";
+import { ComposerFiles } from "./ComposerFiles.js";
+import type { DraftFile } from "../../shared/session-drafts.js";
 
 export function ComposerInputSurface({
   imageSrcs,
@@ -20,7 +22,9 @@ export function ComposerInputSurface({
   handleComposerDragOver,
   handleComposerDragLeave,
   handleComposerDrop,
-  isImageDragOver,
+  isDragOver,
+  files,
+  removeFile,
   isPlan,
   textareaRef,
   text,
@@ -58,7 +62,9 @@ export function ComposerInputSurface({
   handleComposerDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
   handleComposerDragLeave: (e: React.DragEvent<HTMLDivElement>) => void;
   handleComposerDrop: (e: React.DragEvent<HTMLDivElement>) => void;
-  isImageDragOver: boolean;
+  isDragOver: boolean;
+  files: DraftFile[];
+  removeFile: (id: string) => void;
   isPlan: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   text: string;
@@ -156,14 +162,14 @@ export function ComposerInputSurface({
       )}
       {lightboxSrc && <Lightbox src={lightboxSrc} alt="attachment" onClose={() => setLightboxSrc(null)} />}
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/gif,image/webp"
-        multiple
-        onChange={handleFileSelect}
-        className="hidden"
-      />
+      {files.length > 0 && (
+        <div hidden={!expanded}>
+          <ComposerFiles files={files} onRemove={removeFile} />
+        </div>
+      )}
+
+      {/* No `accept`: it would hide other files, and make an iPhone convert its photos. */}
+      <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />
 
       <div
         data-testid="composer-input-card"
@@ -173,17 +179,17 @@ export function ComposerInputSurface({
         onDragLeave={handleComposerDragLeave}
         onDrop={handleComposerDrop}
         className={`relative bg-cc-input-bg border rounded-[14px] overflow-visible transition-colors ${
-          isImageDragOver
+          isDragOver
             ? "border-cc-primary bg-cc-primary/5 shadow-[0_0_0_3px_rgba(255,122,26,0.12)]"
             : isPlan
               ? "border-cc-primary/40"
               : "border-cc-border focus-within:border-cc-primary/30"
         }`}
       >
-        {isImageDragOver && (
+        {isDragOver && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[14px] border border-dashed border-cc-primary/50 bg-cc-primary/10">
             <div className="rounded-full border border-cc-primary/25 bg-cc-card/95 px-3 py-1 text-[11px] font-medium text-cc-primary shadow-sm">
-              Drop images to attach
+              Drop to attach
             </div>
           </div>
         )}
@@ -227,6 +233,7 @@ export function ComposerInputSurface({
               text={text}
               placeholder={placeholder}
               imageCount={imageSrcs.length}
+              files={files}
               descriptionId={previewDescriptionId}
             />
           )}

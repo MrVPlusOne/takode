@@ -39,6 +39,7 @@ import { createRecordingsRoutes } from "./recordings.js";
 import { createSystemRoutes } from "./system.js";
 import { createTimerRoutes } from "./timers.js";
 import { createSessionDraftRoutes } from "./session-drafts.js";
+import { createUploadRoutes } from "./uploads.js";
 import { createSlackUpdateRoutes } from "./slack-updates.js";
 import { createTodoRoutes } from "./todos.js";
 import { createResourceLeaseRoutes } from "./resource-leases.js";
@@ -303,6 +304,7 @@ export function createRoutes(
   api.route("/", createQuestOutcomeRoutes(ctx));
   api.route("/", createTimerRoutes(ctx));
   api.route("/", createSessionDraftRoutes(ctx));
+  api.route("/", createUploadRoutes(ctx));
   api.route("/", createSlackUpdateRoutes(ctx));
   api.route("/", createTodoRoutes(ctx));
   api.route("/", createResourceLeaseRoutes(ctx));

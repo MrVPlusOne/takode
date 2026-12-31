@@ -1,8 +1,8 @@
 import { ComposerMinimizer } from "./ComposerMinimizer.js";
 import { useComposerTypeToCompose } from "./use-composer-type-to-compose.js";
-import { insertComposerPaste } from "./composer-paste.js";
+import { useComposerAttachments } from "./use-composer-attachments.js";
 import { useChatFocused, useChatFocusId } from "../utils/chat-focus.js";
-import { clearSentComposerDraft, sendComposerDraft } from "./composer-message-send.js";
+import { clearSentComposerDraft, sendComposerDraft, sendDraftWithFiles } from "./composer-message-send.js";
 import { ComposerAnnotations } from "./ComposerAnnotations.js";
 import { editsHere } from "./annotation-editor-target.js";
 import { formatAnnotatedMessage } from "../../shared/conversation-annotations.js";
@@ -26,14 +26,6 @@ import { ComposerStatusBlocks } from "./ComposerStatusBlocks.js";
 import { useComposerUndoHistory } from "./composer-undo-history.js";
 import { ComposerRecordingBar, ComposerUndoRedoButtons, ComposerVoicebackButton } from "./ComposerToolbarControls.js";
 import { useComposerNavigationFocus } from "./use-composer-navigation-focus.js";
-import {
-  createComposerDraftImage,
-  ensureSupportedFormat,
-  getImageFiles,
-  getPastedImageFiles,
-  hasDraggedImageFiles,
-  readFileAsBase64,
-} from "./composer-image-utils.js";
 import { collectPlainTakodeReferences, parseCodexModeSlashCommand } from "./composer-reference-utils.js";
 import { useComposerAutocomplete } from "./use-composer-autocomplete.js";
 import type { AlternateVoiceRerun, FailedTranscription, VoiceEditProposal } from "./composer-voice-types.js";
@@ -68,12 +60,8 @@ import {
   isModifierOnlyKey,
   type ShortcutActionId,
 } from "../shortcuts.js";
-import type { ComposerDraftImage, SessionPauseState } from "../types.js";
-import {
-  abortPendingUserUpload,
-  clearPendingUserUploadController,
-  registerPendingUserUploadController,
-} from "../pending-user-upload-manager.js";
+import type { SessionPauseState } from "../types.js";
+import { useFileUploads } from "../file-uploads.js";
 import {
   afterNextPaint,
   calculateVoiceTranscriptionPhaseDurations,
@@ -90,7 +78,6 @@ import { ComposerTopLine } from "./ComposerYourTurn.js";
 
 export { ReplyChip } from "./ReplyChip.js";
 
-const EMPTY_COMPOSER_IMAGES: ComposerDraftImage[] = [];
 // How long the send button plays its "sent" squish (cc-squish in index.css).
 const SEND_ANIMATION_MS = 560;
 const VOICE_SHORTCUT_ACTIONS: readonly ShortcutActionId[] = ["voice_start", "voice_stop"];
@@ -159,7 +146,6 @@ export function Composer({
   const shortcutSettings = useStore((s) => s.shortcutSettings);
   const replyContext = useStore((s) => s.replyContexts.get(draftKey));
   const text = draft?.text ?? "";
-  const images = draft?.images ?? EMPTY_COMPOSER_IMAGES;
   // The comments made in this thread: a leader's other threads keep theirs in the same main draft.
   const annotations = useMemo(
     () => commentsShownIn(draft?.annotations, draftKey === sessionId, threadKey),
@@ -177,20 +163,9 @@ export function Composer({
     },
     [draftKey],
   );
-  const setImages = useCallback(
-    (updater: ComposerDraftImage[] | ((prev: ComposerDraftImage[]) => ComposerDraftImage[])) => {
-      const store = useStore.getState();
-      const current = store.composerDrafts.get(draftKey);
-      const prevImages = current?.images ?? [];
-      const newImages = typeof updater === "function" ? updater(prevImages) : updater;
-      store.setComposerDraft(draftKey, { ...current, text: current?.text ?? "", images: newImages });
-    },
-    [draftKey],
-  );
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [sendPressing, setSendPressing] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
-  const [isImageDragOver, setIsImageDragOver] = useState(false);
   const [voiceEditProposal, setVoiceEditProposal] = useState<VoiceEditProposal | null>(null);
   const [sendNotice, setSendNotice] = useState<string | null>(null);
   // A send pressed while images are still uploading waits for them instead of being refused.
@@ -222,9 +197,24 @@ export function Composer({
   );
   const undoHistory = useComposerUndoHistory({ sessionId, text, apply: applyUndoText, textareaRef });
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageDragDepthRef = useRef(0);
-  const startedImageUploadsRef = useRef(new Set<string>());
-  const draftImageSourceFilesRef = useRef(new Map<string, File>());
+  const {
+    images,
+    files,
+    imageSrcs,
+    isDragOver,
+    handleFileSelect,
+    handlePaste,
+    handleComposerDragEnter,
+    handleComposerDragOver,
+    handleComposerDragLeave,
+    handleComposerDrop,
+    removeImage,
+    retryImage,
+    removeFile,
+  } = useComposerAttachments({ sessionId, draftKey, textareaRef });
+  const failedFileCount = useFileUploads(
+    (s) => files.filter((file) => !file.uploaded && s.uploads[file.id]?.status === "failed").length,
+  );
   const voiceCaptureModeRef = useRef<"dictation" | "edit" | "append">("dictation");
   const voiceEditBaseTextRef = useRef("");
   const activeVoiceTranscriptionThreadKeyRef = useRef<string | undefined>(transcriptionThreadKey);
@@ -1052,7 +1042,7 @@ export function Composer({
 
     // Codex local slash shortcuts for mode switching.
     // These must not be sent as normal user turns.
-    if (isCodex && !annotations?.length && images.length === 0) {
+    if (isCodex && !annotations?.length && images.length === 0 && files.length === 0) {
       const targetMode = parseCodexModeSlashCommand(msg);
       if (targetMode) {
         const switched = sendToSession(sessionId, {
@@ -1123,16 +1113,27 @@ export function Composer({
       }
       target = { threadKey: started };
     }
-    const result = sendComposerDraft(
-      sessionId,
-      { text, images, annotations },
-      {
-        draftKey,
-        threadKey: target.threadKey,
-        questId: target.questId,
-        vscodeSelection: vscodeSelectionPayload ?? undefined,
-      },
-    );
+    const route = {
+      draftKey,
+      threadKey: target.threadKey,
+      questId: target.questId,
+      vscodeSelection: vscodeSelectionPayload ?? undefined,
+    };
+    let result: "sent" | "retained";
+    if (files.length > 0) {
+      // The server takes it at once, uploaded or not; a second press meanwhile would send it twice.
+      startingThreadRef.current = true;
+      const taken = await sendDraftWithFiles(sessionId, { text, images, annotations, files }, route).finally(() => {
+        startingThreadRef.current = false;
+      });
+      if (!taken) {
+        setSendNotice("Takode could not be reached, so nothing was sent. Your draft is kept.");
+        return;
+      }
+      result = "sent";
+    } else {
+      result = sendComposerDraft(sessionId, { text, images, annotations }, route);
+    }
     if (newThread) newThread.started(target.threadKey);
     setAlternateVoiceRerun(null);
     if (result === "sent") finalizeReplyNotification();
@@ -1282,289 +1283,6 @@ export function Composer({
     sendToSession(sessionId, { type: "interrupt" });
   }
 
-  const startImagePreparation = useCallback(
-    async (image: ComposerDraftImage) => {
-      const uploadController = new AbortController();
-      registerPendingUserUploadController(image.id, uploadController);
-      try {
-        const prepared = await api.prepareUserMessageImages(
-          sessionId,
-          [{ mediaType: image.mediaType, data: image.base64, filename: image.name }],
-          uploadController.signal,
-        );
-        const imageRef = prepared.imageRefs[0];
-        const path = prepared.paths[0];
-        if (!imageRef || !path) {
-          throw new Error("Image preparation returned incomplete metadata");
-        }
-        setImages((prev) =>
-          prev.map((current) =>
-            current.id === image.id
-              ? {
-                  ...current,
-                  status: "ready",
-                  error: undefined,
-                  prepared: { imageRef, path },
-                }
-              : current,
-          ),
-        );
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          return;
-        }
-        const message = err instanceof Error ? err.message : "Image upload failed";
-        setImages((prev) =>
-          prev.map((current) =>
-            current.id === image.id
-              ? {
-                  ...current,
-                  status: "failed",
-                  error: message,
-                  prepared: undefined,
-                }
-              : current,
-          ),
-        );
-      } finally {
-        clearPendingUserUploadController(image.id);
-        startedImageUploadsRef.current.delete(image.id);
-      }
-    },
-    [sessionId, setImages],
-  );
-
-  const cleanupPreparedImage = useCallback(
-    async (image: ComposerDraftImage) => {
-      const imageId = image.prepared?.imageRef.imageId;
-      if (!imageId) return;
-      try {
-        await api.deletePreparedUserMessageImage(sessionId, imageId);
-      } catch (err) {
-        console.error("Failed to clean up prepared image:", err);
-      }
-    },
-    [sessionId],
-  );
-
-  const readDraftImageFile = useCallback(
-    async (imageId: string, file: File) => {
-      try {
-        const raw = await readFileAsBase64(file);
-        const { base64, mediaType } = await ensureSupportedFormat(raw.base64, raw.mediaType);
-        draftImageSourceFilesRef.current.delete(imageId);
-        setImages((prev) =>
-          prev.map((image) =>
-            image.id === imageId
-              ? {
-                  ...image,
-                  base64,
-                  mediaType,
-                  status: "uploading",
-                  error: undefined,
-                }
-              : image,
-          ),
-        );
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Image read failed";
-        setImages((prev) =>
-          prev.map((image) =>
-            image.id === imageId
-              ? {
-                  ...image,
-                  status: "failed",
-                  error: message,
-                  prepared: undefined,
-                }
-              : image,
-          ),
-        );
-      }
-    },
-    [setImages],
-  );
-
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    await appendImages(getImageFiles(e.target.files));
-    e.target.value = "";
-  }
-
-  function removeImage(index: number) {
-    const target = images[index];
-    if (target) {
-      abortPendingUserUpload(target.id);
-      startedImageUploadsRef.current.delete(target.id);
-      draftImageSourceFilesRef.current.delete(target.id);
-      void cleanupPreparedImage(target);
-    }
-    setImages((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  async function retryImage(imageId: string) {
-    const target = images.find((image) => image.id === imageId);
-    const sourceFile = draftImageSourceFilesRef.current.get(imageId);
-    abortPendingUserUpload(imageId);
-    startedImageUploadsRef.current.delete(imageId);
-    if (target) {
-      await cleanupPreparedImage(target);
-    }
-    if (sourceFile) {
-      setImages((prev) =>
-        prev.map((image) =>
-          image.id === imageId
-            ? {
-                ...image,
-                status: "reading",
-                error: undefined,
-                prepared: undefined,
-              }
-            : image,
-        ),
-      );
-      void readDraftImageFile(imageId, sourceFile);
-      return;
-    }
-    if (target?.base64) {
-      const retryingImage: ComposerDraftImage = {
-        ...target,
-        status: "uploading",
-        error: undefined,
-        prepared: undefined,
-      };
-      setImages((prev) =>
-        prev.map((image) =>
-          image.id === imageId
-            ? {
-                ...retryingImage,
-              }
-            : image,
-        ),
-      );
-      startedImageUploadsRef.current.add(imageId);
-      void startImagePreparation(retryingImage);
-      return;
-    }
-    setImages((prev) =>
-      prev.map((image) =>
-        image.id === imageId
-          ? {
-              ...image,
-              status: "failed",
-              error: "Original file is no longer available for retry.",
-              prepared: undefined,
-            }
-          : image,
-      ),
-    );
-  }
-
-  async function appendImages(files: File[], buildName?: (file: File, index: number) => string) {
-    if (files.length === 0) return;
-    const newImages = files.map((file, index) =>
-      createComposerDraftImage(
-        {
-          name: buildName?.(file, index) ?? file.name,
-          base64: "",
-          mediaType: file.type || "image/png",
-        },
-        { status: "reading" },
-      ),
-    );
-    newImages.forEach((image, index) => {
-      const file = files[index];
-      if (file) {
-        draftImageSourceFilesRef.current.set(image.id, file);
-      }
-    });
-    setImages((prev) => [...prev, ...newImages]);
-
-    await Promise.all(
-      files.map(async (file, index) => {
-        const draftImage = newImages[index];
-        if (!draftImage) return;
-        await readDraftImageFile(draftImage.id, file);
-      }),
-    );
-  }
-
-  async function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
-    if (e.defaultPrevented) return;
-    const files = getPastedImageFiles(e);
-    if (files.length === 0) {
-      const pastedText = e.clipboardData.getData("text/plain");
-      if (!pastedText) return;
-      e.preventDefault();
-      insertComposerPaste(e.currentTarget, pastedText);
-      return;
-    }
-    e.preventDefault();
-    const pasteTs = Date.now();
-    await appendImages(
-      files,
-      (_file, index) => `pasted-${pasteTs}-${index}.${files[index].type.split("/")[1] || "jpeg"}`,
-    );
-  }
-
-  function resetImageDragState() {
-    imageDragDepthRef.current = 0;
-    setIsImageDragOver(false);
-  }
-
-  function handleComposerDragEnter(e: React.DragEvent<HTMLDivElement>) {
-    if (!hasDraggedImageFiles(e.dataTransfer)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    imageDragDepthRef.current += 1;
-    setIsImageDragOver(true);
-  }
-
-  function handleComposerDragOver(e: React.DragEvent<HTMLDivElement>) {
-    if (!hasDraggedImageFiles(e.dataTransfer)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = "copy";
-    if (!isImageDragOver) setIsImageDragOver(true);
-  }
-
-  function handleComposerDragLeave(e: React.DragEvent<HTMLDivElement>) {
-    if (!isImageDragOver) return;
-    e.preventDefault();
-    e.stopPropagation();
-    imageDragDepthRef.current = Math.max(0, imageDragDepthRef.current - 1);
-    if (imageDragDepthRef.current === 0) {
-      setIsImageDragOver(false);
-    }
-  }
-
-  async function handleComposerDrop(e: React.DragEvent<HTMLDivElement>) {
-    const files = getImageFiles(e.dataTransfer?.files);
-    if (files.length === 0) {
-      resetImageDragState();
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    resetImageDragState();
-    await appendImages(files);
-    textareaRef.current?.focus();
-  }
-
-  useEffect(() => {
-    images.forEach((image) => {
-      if (
-        image.status !== "uploading" ||
-        image.prepared ||
-        !image.base64 ||
-        startedImageUploadsRef.current.has(image.id)
-      ) {
-        return;
-      }
-      startedImageUploadsRef.current.add(image.id);
-      void startImagePreparation(image);
-    });
-  }, [images, startImagePreparation]);
-
   // Detect pending ExitPlanMode permission for auto-reject and ghost text
   const pendingPlanPerm = useStore((s) => {
     const permsMap = s.pendingPermissions.get(sessionId);
@@ -1597,8 +1315,12 @@ export function Composer({
   const attachmentBlockReason =
     failedImageCount > 0
       ? `Remove or retry ${failedImageCount} failed image${failedImageCount === 1 ? "" : "s"} before sending.`
-      : null;
-  const hasDraftContent = text.trim().length > 0 || images.length > 0 || !!annotations?.length;
+      : failedFileCount > 0
+        ? `Remove or retry ${failedFileCount} failed file${failedFileCount === 1 ? "" : "s"} before sending.`
+        : files.length > 0 && pendingAskUserPerm
+          ? "This answers the agent's question, which can't carry files. Answer first, then send the files."
+          : null;
+  const hasDraftContent = text.trim().length > 0 || images.length > 0 || files.length > 0 || !!annotations?.length;
   const sendBlockReason = !hasDraftContent
     ? null
     : !canUseInput
@@ -1607,12 +1329,11 @@ export function Composer({
         ? "Accept or undo the voice edit first"
         : annotationEditorOpen
           ? "Save or cancel the open comment first"
-          : !allImagesReady && !waitingForUploads
-            ? (attachmentBlockReason ?? "Images are still being prepared.")
-            : null;
+          : (attachmentBlockReason ??
+            (!allImagesReady && !waitingForUploads ? "Images are still being prepared." : null));
   const canSend = hasDraftContent && !sendBlockReason;
   // The notice explains one press; any change to the draft or to what blocks it retires the notice.
-  useEffect(() => setSendNotice(null), [text, images, annotations, sendBlockReason]);
+  useEffect(() => setSendNotice(null), [text, images, files, annotations, sendBlockReason]);
   // Declared after the notice reset above so a failure notice set here outlives that reset.
   // handleSend is recreated every render; this render's copy already sees the settled draft.
   useEffect(() => {
@@ -1674,26 +1395,6 @@ export function Composer({
     if (hasActiveReplyContext) setComposerExpanded(true);
   }, [hasActiveReplyContext]);
 
-  const imageSrcs = useMemo(
-    () =>
-      images.map((img) => ({
-        id: img.id,
-        // An image synced from another browser has no local bytes; show the server's copy.
-        src: img.base64
-          ? `data:${img.mediaType};base64,${img.base64}`
-          : img.prepared
-            ? `/api/images/${encodeURIComponent(sessionId)}/${encodeURIComponent(img.prepared.imageRef.imageId)}/thumb`
-            : null,
-        fullSrc:
-          !img.base64 && img.prepared
-            ? `/api/images/${encodeURIComponent(sessionId)}/${encodeURIComponent(img.prepared.imageRef.imageId)}/full`
-            : undefined,
-        name: img.name,
-        status: img.status,
-        error: img.error,
-      })),
-    [images, sessionId],
-  );
   const voiceUnsupportedTooltip =
     voiceUnsupportedReason === "insecure-context" ? "Voice needs HTTPS" : "Voice unavailable";
   const voiceIdleTitle = text.trim().length > 0 ? "Voice edit" : "Voice input";
@@ -1731,10 +1432,10 @@ export function Composer({
     annotationEditorOpen;
   const imageUploadDisabled = !isBrowserServerConnected || !canUseInput;
   const imageUploadTitle = !isBrowserServerConnected
-    ? "Reconnect to Takode server to upload images"
+    ? "Reconnect to Takode server to attach files"
     : !canUseInput
-      ? "Resume session to upload images"
-      : "Upload image";
+      ? "Resume session to attach files"
+      : "Attach pictures or files";
   const sendButtonTitle =
     sendBlockReason ??
     (canSend && waitingForUploads ? "Send once images finish uploading" : canSend ? sendKey.hint : "Send message");
@@ -1799,7 +1500,9 @@ export function Composer({
           handleComposerDragOver={handleComposerDragOver}
           handleComposerDragLeave={handleComposerDragLeave}
           handleComposerDrop={handleComposerDrop}
-          isImageDragOver={isImageDragOver}
+          isDragOver={isDragOver}
+          files={files}
+          removeFile={removeFile}
           isPlan={isPlan}
           textareaRef={textareaRef}
           text={text}

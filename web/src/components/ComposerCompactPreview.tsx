@@ -1,13 +1,19 @@
+import type { DraftFile } from "../../shared/session-drafts.js";
+import { CompactFileCount } from "./ComposerFiles.js";
+
 /** Present a one-line draft preview (comments float above the box instead) without changing the mounted textarea's complete value. */
 export function ComposerCompactPreview({
   text,
   placeholder,
   imageCount,
+  files = [],
   descriptionId,
 }: {
   text: string;
   placeholder: string;
   imageCount: number;
+  /** Attached files other than pictures. */
+  files?: DraftFile[];
   descriptionId: string;
 }) {
   const lineBreak = text.search(/[\r\n]/);
@@ -36,9 +42,14 @@ export function ComposerCompactPreview({
             {imageCount}
           </span>
         )}
+        <CompactFileCount files={files} />
       </div>
       <span id={descriptionId} className="sr-only">
-        {[lineBreak >= 0 && "Draft continues beyond the first line.", imageCount > 0 && images]
+        {[
+          lineBreak >= 0 && "Draft continues beyond the first line.",
+          imageCount > 0 && images,
+          files.length > 0 && `${files.length} attached file${files.length === 1 ? "" : "s"}`,
+        ]
           .filter(Boolean)
           .join(" ")}
       </span>

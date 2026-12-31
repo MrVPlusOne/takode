@@ -9,6 +9,7 @@ import { isPeerLeaderMessage, useIsLeaderSession } from "./PeerLeaderMessage.js"
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { buildMinuteBoundaryLabelMap, getFooterFeedBlockId, getPendingCodexFeedBlockId } from "./message-feed-utils.js";
 import { BubbleStatusPill } from "./BubbleStatusPill.js";
+import { WaitingMessagePill } from "./WaitingMessagePill.js";
 import { MinuteBoundaryTimestamp } from "./MinuteBoundaryTimestamp.js";
 
 type PendingStatus = "sending" | "delivered" | "offline" | "queued" | "delivering" | "failed";
@@ -22,6 +23,8 @@ interface PendingInputItem {
   /** Cancels delivery; the server or store puts the text back in the composer. */
   onCancel?: () => void;
   onRetry?: () => void;
+  /** Set on a message that waits for its files to be uploaded. */
+  waiting?: PendingUserUpload["waiting"];
   /** True when Cancel restores the message to the composer for editing. */
   cancelRestores: boolean;
 }
@@ -77,7 +80,11 @@ function PendingMessageList(props: PendingInputProps) {
                 questLinkSurface={props.questLinkSurface}
               />
             </div>
-            <PendingStatusPill item={item} side={ownBubble ? "right" : "left"} />
+            {item.waiting ? (
+              <WaitingMessagePill sessionId={props.sessionId} message={item.waiting} />
+            ) : (
+              <PendingStatusPill item={item} side={ownBubble ? "right" : "left"} />
+            )}
           </div>
         );
       })}
@@ -144,7 +151,7 @@ function PendingStatusPill({ item, side }: { item: PendingInputItem; side: "left
   );
 }
 
-function StatusAction({
+export function StatusAction({
   label,
   title,
   onClick,
@@ -234,6 +241,17 @@ function uploadItem(sessionId: string, upload: PendingUserUpload, connected: boo
     pendingState: "queued",
     clientMsgId: upload.id,
   };
+
+  if (upload.waiting) {
+    return {
+      key: `waiting:${upload.id}`,
+      blockId: getFooterFeedBlockId(`pending-upload:${upload.id}`),
+      message,
+      status: "sending",
+      waiting: upload.waiting,
+      cancelRestores: true,
+    };
+  }
 
   const restoreToDraft = () => {
     const store = useStore.getState();

@@ -948,7 +948,7 @@ describe("Composer basic rendering", () => {
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     const fileInputClick = vi.spyOn(fileInput, "click").mockImplementation(() => undefined);
 
-    fireEvent.click(screen.getByTitle("Upload image"));
+    fireEvent.click(screen.getByTitle("Attach pictures or files"));
 
     expect(fileInputClick).toHaveBeenCalledTimes(1);
   });

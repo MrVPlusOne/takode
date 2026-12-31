@@ -98,6 +98,7 @@ import {
   findMatchingPendingCodexInput as findMatchingPendingCodexInputBrowserTransportController,
   getPendingCodexInputDeliveryState as getPendingCodexInputDeliveryStateBrowserTransportController,
   handleBrowserClose as handleBrowserCloseController,
+  handleBrowserIngressMessage,
   handleBrowserMessage as handleBrowserMessageTransportController,
   handleBrowserOpen as handleBrowserOpenController,
   isHerdEventSource as isHerdEventSourceBrowserTransportController,
@@ -861,6 +862,15 @@ export class WsBridge {
       persistSession: (targetSession) => this.persistSession(targetSession),
       interrupt: () => this.interruptSession(sessionId, "user"),
     });
+  }
+
+  /** A user message the server kept back, such as until its files were uploaded, goes in as if sent now. */
+  async deliverUserMessage(
+    sessionId: string,
+    message: Extract<import("./session-types.js").BrowserOutgoingMessage, { type: "user_message" }>,
+  ): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (session) await handleBrowserIngressMessage(session, message, undefined, this.getBrowserTransportDeps());
   }
 
   async unpauseSession(sessionId: string): Promise<{ queued: number } | null> {

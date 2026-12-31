@@ -58,6 +58,7 @@ import {
 } from "./SettingsPhoneAlertsSection.js";
 import { SettingsAssistantOrderSection } from "./SettingsAssistantOrderSection.js";
 import { SettingsSessionDataSection } from "./SettingsSessionDataSection.js";
+import { SettingsUploadsSection } from "./SettingsUploadsSection.js";
 import { SettingsSessionNamerSection } from "./SettingsSessionNamerSection.js";
 import { SettingsWorkerSlotsSection } from "./SettingsWorkerSlotsSection.js";
 import { SettingsAssistantSection } from "./SettingsAssistantSection.js";
@@ -1025,6 +1026,7 @@ export function SettingsPage({
                   Manage Environments
                 </button>
               </SettingsSubsection>
+              <SettingsUploadsSection hidden={settingsSearch.rowHidden("sessions", "uploads")} />
               <SettingsSessionDataSection hidden={settingsSearch.rowHidden("sessions", "session-data")} />
             </CollapsibleSection>
 

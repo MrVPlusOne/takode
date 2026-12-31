@@ -371,6 +371,8 @@ export interface PendingUserUpload {
    * this copy stands in for it until then (`pending-message-copies.ts`).
    */
   stage: "delivering" | "delivered" | "failed";
+  /** Set on a message the server keeps until its files are uploaded (`waiting-messages.ts`). */
+  waiting?: import("../shared/session-drafts.js").WaitingMessage;
   error?: string;
   annotations?: ConversationAnnotation[];
   replyContext?: ReplyContext;
@@ -401,6 +403,8 @@ export interface ComposerDraft {
   text: string;
   images: ComposerDraftImage[];
   annotations?: ConversationAnnotation[];
+  /** Attached files other than pictures; how far their uploads are is in `file-uploads.ts`. */
+  files?: import("../shared/session-drafts.js").DraftFile[];
 }
 
 export interface AnnotationEditorState {

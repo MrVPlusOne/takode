@@ -278,6 +278,10 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         text: "Manage Environments environment variables profiles",
       },
       {
+        id: "uploads",
+        text: "Uploaded Files uploads videos attachments originals delete disk space storage",
+      },
+      {
         id: "session-data",
         text: "Export and Import Sessions Export All Sessions portable archive backup other machine paths",
       },

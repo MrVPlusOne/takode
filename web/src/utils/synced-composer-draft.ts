@@ -9,6 +9,7 @@ import type { ComposerDraft, ComposerDraftImage } from "../types.js";
  * Converts between this tab's composer draft and the part of it the server shares
  * with the user's other browsers (see draft-sync.ts). Images are shared once their
  * upload has finished; images still being read, uploaded or retried stay in the tab.
+ * Other files are shared as soon as they are attached.
  */
 export function toSyncedComposerDraft(draft: ComposerDraft | undefined): SyncedComposerDraft | null {
   if (!draft) return null;
@@ -21,6 +22,7 @@ export function toSyncedComposerDraft(draft: ComposerDraft | undefined): SyncedC
     text: draft.text,
     ...(draft.annotations ? { annotations: draft.annotations } : {}),
     ...(images.length ? { images } : {}),
+    ...(draft.files ? { files: draft.files } : {}),
   });
 }
 
@@ -66,5 +68,6 @@ export function mergeSyncedComposerDraft(
     text: synced?.text ?? "",
     images,
     ...(synced?.annotations ? { annotations: synced.annotations } : {}),
+    ...(synced?.files ? { files: synced.files } : {}),
   };
 }

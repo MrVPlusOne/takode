@@ -1,5 +1,6 @@
 import { readConversationAnnotations, type ConversationAnnotation } from "./conversation-annotations.js";
 import type { GuidedReviewHome } from "./guided-review.js";
+import { UPLOAD_ID_PATTERN } from "./uploads.js";
 
 /**
  * Unsent drafts the server keeps per session so every browser of the user shares
@@ -15,6 +16,39 @@ export interface SyncedComposerDraft {
   text: string;
   annotations?: ConversationAnnotation[];
   images?: SyncedDraftImage[];
+  files?: DraftFile[];
+}
+
+/**
+ * A file other than a picture attached to a draft (a video). It syncs from the moment it is attached,
+ * so the draft still names it after a reload cut its upload short: attached again, the upload goes on.
+ */
+export interface DraftFile {
+  /** Its upload's ID (`shared/uploads.ts`). */
+  id: string;
+  name: string;
+  size: number;
+  /** The server has all of it. */
+  uploaded?: boolean;
+}
+
+/**
+ * A message sent while its files were still uploading. The server keeps it and sends it to the agent
+ * once it has every file, so the user can go on writing or close the page's thread meanwhile.
+ */
+export interface WaitingMessage {
+  /** The message's `client_msg_id`. */
+  id: string;
+  draft: SyncedComposerDraft & { files: DraftFile[] };
+  /** How many bytes of each file the server has, by file ID. */
+  received: Record<string, number>;
+  createdAt: number;
+  threadKey?: string;
+  questId?: string;
+  replyContext?: import("./reply-context.js").ReplyContext;
+  vscodeSelection?: import("../server/session-types.js").VsCodeSelectionMetadata;
+  /** The composer it was sent from, when not the session's main one: Cancel puts it back there. */
+  draftKey?: string;
 }
 
 /** The server's reference to an uploaded image, as returned by image preparation. */
@@ -113,6 +147,8 @@ export interface SessionDraftsState {
   guidedReviewHomes?: Record<string, GuidedReviewHome>;
   /** Finished voice transcriptions no browser has put into its draft yet, by request ID. */
   voiceResults?: Record<string, import("./voice-results.js").PendingVoiceResult>;
+  /** Messages sent before their files were uploaded, oldest first. */
+  waitingMessages?: WaitingMessage[];
 }
 
 /** One browser write. A null value clears that draft. */
@@ -247,12 +283,40 @@ export function normalizeSyncedComposerDraft(draft: SyncedComposerDraft | null):
   if (!draft) return null;
   const annotations = draft.annotations?.length ? draft.annotations : undefined;
   const images = draft.images?.length ? draft.images : undefined;
-  if (!draft.text && !annotations && !images) return null;
+  const files = draft.files?.length ? draft.files : undefined;
+  if (!draft.text && !annotations && !images && !files) return null;
   return {
     text: draft.text,
     ...(annotations ? { annotations } : {}),
     ...(images ? { images } : {}),
+    ...(files ? { files } : {}),
   };
+}
+
+const MAX_DRAFT_FILES = 50;
+
+/** Validates draft file references; throws on malformed ones. */
+export function readDraftFiles(value: unknown): DraftFile[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_DRAFT_FILES) throw new Error("draft.files must be a short list.");
+  return value.map((file) => {
+    if (
+      !isRecord(file) ||
+      typeof file.id !== "string" ||
+      !UPLOAD_ID_PATTERN.test(file.id) ||
+      typeof file.name !== "string" ||
+      file.name.length > 500 ||
+      !Number.isSafeInteger(file.size) ||
+      (file.size as number) < 0
+    )
+      throw new Error("Each draft file needs an upload ID, a name and a size.");
+    return {
+      id: file.id,
+      name: file.name,
+      size: file.size as number,
+      ...(file.uploaded === true ? { uploaded: true } : {}),
+    };
+  });
 }
 
 const IMAGE_ID_PATTERN = /^[0-9]+-[0-9]+-[0-9a-f]+$/;
@@ -359,7 +423,8 @@ export function readSessionDraftWriteRequest(value: unknown): SessionDraftWriteR
   return { error: "write.kind must be composer, side-composer, needs-input or guided-review." };
 }
 
-function readComposerDraftWrite(draft: unknown): { value: SyncedComposerDraft | null } | { error: string } {
+/** An untrusted composer draft, or what is wrong with it. An empty one reads as null. */
+export function readComposerDraftWrite(draft: unknown): { value: SyncedComposerDraft | null } | { error: string } {
   if (draft === null) return { value: null };
   if (!isRecord(draft) || typeof draft.text !== "string") return { error: "draft.text must be a string." };
   if (draft.text.length > MAX_COMPOSER_DRAFT_TEXT_CHARS) return { error: "Draft text is too long." };
@@ -369,6 +434,7 @@ function readComposerDraftWrite(draft: unknown): { value: SyncedComposerDraft | 
         text: draft.text,
         annotations: readConversationAnnotations(draft.annotations),
         images: readSyncedDraftImages(draft.images),
+        files: readDraftFiles(draft.files),
       }),
     };
   } catch (error) {
@@ -428,6 +494,8 @@ export function readSessionDraftsState(value: unknown): SessionDraftsState | und
     }
     if (Object.keys(homes).length > 0) state.guidedReviewHomes = homes;
   }
+  // Written by the server from a validated draft.
+  if (Array.isArray(value.waitingMessages)) state.waitingMessages = value.waitingMessages as WaitingMessage[];
   return state;
 }
 

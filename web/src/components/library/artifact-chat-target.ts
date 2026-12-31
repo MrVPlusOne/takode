@@ -48,6 +48,7 @@ export function moveArtifactComments(artifactId: string, fromDraftKey: string, t
     annotations: from.annotations!.filter((annotation) => !moving.includes(annotation)),
   });
   state.setComposerDraft(toDraftKey, {
+    ...to,
     text: to?.text ?? "",
     images: to?.images ?? [],
     annotations: [...(to?.annotations ?? []), ...moving.map(({ threadKey: _thread, ...annotation }) => annotation)],

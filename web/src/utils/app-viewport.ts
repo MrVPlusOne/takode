@@ -135,6 +135,6 @@ function makeRoomOnceTurned(win: Window): () => void {
 }
 
 /** An iPhone or iPad; an iPad's browser calls itself a Mac. */
-function isIos({ navigator }: Window): boolean {
+export function isIos({ navigator }: Window = window): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && isTouchDevice());
 }

@@ -22,6 +22,7 @@ const NON_REPLAYABLE_BROWSER_EVENT_TYPES = new Set<string>([
   "codex_pending_inputs",
   // Drafts: every state_snapshot carries the current drafts, so replaying old keystrokes adds nothing.
   "session_draft_update",
+  "waiting_messages_update",
   // Kept voice results also travel in every state_snapshot's drafts.
   "voice_result_pending",
   // Every state_snapshot carries the current board, completed board and row statuses. Each update is a

@@ -221,6 +221,10 @@ function leaderMessage(
   if (growth.length > 0) {
     const lines = growth.map(({ folder, bytes }) => `- ${(bytes / GB).toFixed(1)} GB \`${folder}\``);
     parts.push(["Written in the last 24 hours and still there (files over 1 MB):", ...lines].join("\n"));
+    if (growth.some(({ folder }) => folder.endsWith(".companion/uploads")))
+      parts.push(
+        "`~/.companion/uploads` holds the user's own originals. Never delete anything there: tell the user, who can do so in Settings > Sessions > Uploaded Files.",
+      );
   }
   const others = leaders.slice(1, 5).filter((leader) => leader.sessionNum !== null);
   if (others.length > 0) {

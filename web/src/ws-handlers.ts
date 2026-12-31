@@ -64,6 +64,7 @@ import {
 } from "./ws-notification-handler.js";
 import { applyRemoteDraftChange, applySessionDraftsSnapshot } from "./draft-sync.js";
 import { receivePendingVoiceResult, RECOVERY_GRACE_MS } from "./voice-results.js";
+import { setWaitingMessages } from "./waiting-messages.js";
 import { handleStreamEventMessage } from "./ws-stream-event-handler.js";
 import { applyAutoPauseRecoverySnapshot, handleStatusChangeMessage } from "./ws-status-change-handler.js";
 import {
@@ -1520,6 +1521,11 @@ function handleParsedMessage(
       break;
     }
 
+    case "waiting_messages_update": {
+      setWaitingMessages(sessionId, data.messages);
+      break;
+    }
+
     case "voice_result_pending": {
       receivePendingVoiceResult(sessionId, data.result, RECOVERY_GRACE_MS);
       break;
@@ -1585,6 +1591,7 @@ function handleParsedMessage(
       applyBoardLists(sessionId, data, deps);
       // Drafts shared by the user's browsers; replace this tab's copy except edits it is still sending.
       applySessionDraftsSnapshot(sessionId, data.drafts);
+      setWaitingMessages(sessionId, data.drafts?.waitingMessages);
       // Finished voice transcriptions no browser has put into its draft yet.
       for (const pending of Object.values(data.drafts?.voiceResults ?? {}))
         receivePendingVoiceResult(sessionId, pending, 0);

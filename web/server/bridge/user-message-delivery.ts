@@ -15,7 +15,8 @@ export function prepareAnnotatedUserMessage(sessionId: string, message: BrowserU
     annotations,
     deliveryContent:
       formatReplyContentForAssistant(formatAnnotatedMessage(message.content, annotations), message.replyContext) +
-      formatAttachmentPathAnnotation(deriveAttachmentPaths(sessionId, message.imageRefs ?? [])),
+      formatAttachmentPathAnnotation(deriveAttachmentPaths(sessionId, message.imageRefs ?? [])) +
+      (message.attachedFilesNote ?? ""),
   };
 }
 

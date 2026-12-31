@@ -21,6 +21,7 @@ import { localCopyOfHostFile } from "../remote-host/host-file-cache.js";
 import { onMachine } from "../remote-host/host-operations.js";
 import { remoteHostFailure } from "./session-remote-host.js";
 import { listAntigravityInstructionFiles } from "../antigravity-instruction-files.js";
+import { uploadStore } from "../upload-store.js";
 
 const execPromise = promisify(childProcess.exec);
 
@@ -186,6 +187,8 @@ export async function resolveFileLinkPath(
   }
 
   const base = getFileLinkBaseContext(wsBridge, request.sessionId);
+  // What the user uploaded is on this machine, wherever the session that got it runs.
+  if (uploadStore().contains(requestedPath)) delete base.hostId;
   const machine = machineFor(base.hostId);
   let absolutePath: string;
   if (request.isRelative) {

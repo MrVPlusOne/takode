@@ -563,6 +563,8 @@ export type BrowserOutgoingMessage =
       images?: { media_type: string; data: string }[];
       imageRefs?: import("./image-store.js").ImageRef[];
       deliveryContent?: string;
+      /** Server-only: what the agent should know about uploaded files the message links to. */
+      attachedFilesNote?: string;
       /** Server-only visible/history entries committed after this model-bound input. */
       historyFollowUps?: ProgrammaticHistoryFollowUp[];
       /** Server-only firing provenance; removed from untrusted browser ingress. */
@@ -1033,6 +1035,8 @@ export interface AttentionAlertMessage {
 export type BrowserIncomingMessageBase =
   | import("./browser-connection-message-types.js").BrowserConnectionIncomingMessage
   | { type: "session_draft_update"; change: import("../shared/session-drafts.js").SessionDraftChange }
+  /** The messages of this session that wait for their files to be uploaded, all of them. */
+  | { type: "waiting_messages_update"; messages: import("../shared/session-drafts.js").WaitingMessage[] }
   | { type: "voice_result_pending"; result: import("../shared/voice-results.js").PendingVoiceResult }
   | { type: "session_update"; session: Partial<BrowserSessionState> }
   | {
@@ -1518,6 +1522,7 @@ export type ReplayableBrowserIncomingMessage = Exclude<
       | "synced_projection_update"
       | "synced_projection_subscriptions_ack"
       | "session_draft_update"
+      | "waiting_messages_update"
       | "voice_result_pending";
   }
 > &
