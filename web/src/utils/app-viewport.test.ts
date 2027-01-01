@@ -130,9 +130,11 @@ describe("on an iPhone", () => {
     expect(roomMade()).toBeNull();
   });
 
-  it.each([826, -120])("goes by the last right keyboard when the visual viewport says %i too", (wrong) => {
+  it.each([826, -62])("goes by the last right keyboard when the visual viewport says %i too", (wrong) => {
+    vi.useFakeTimers();
     field.focus();
     report(440, 468);
+    vi.advanceTimersByTime(1000);
     field.blur();
     report(440, 894);
     turnAndBack();
@@ -140,6 +142,46 @@ describe("on an iPhone", () => {
     report(440, 894, wrong);
     expect(html.style.height).toBe("468px");
     expect(visibleSpan().height).toBe(468);
+    vi.useRealTimers();
+  });
+
+  // Turned while typing, the page was 440 x 440 for a moment: the height of one way up with the width
+  // of the other. Taken for a keyboard, it left the message box 28 px too high from then on, and
+  // roomMade() kept saying 440 with the phone on its side.
+  it("does not take the sizes in the middle of a turn for a keyboard", () => {
+    vi.useFakeTimers();
+    field.focus();
+    report(440, 468);
+    vi.advanceTimersByTime(1000);
+    field.blur();
+    report(440, 894);
+    turnAndBack();
+    field.focus();
+    report(440, 440);
+    report(832, 440);
+    expect(roomMade()).toBeNull();
+    report(440, 894, 440);
+    report(440, 894);
+    report(440, 894, -62);
+    expect(html.style.height).toBe("468px");
+    vi.useRealTimers();
+  });
+
+  // jsdom can't scroll to a caret; Safari's engine was seen to do it at every key with the body in the
+  // flow, and never with it fixed. Without that, typing flickered: the page left and was put back.
+  it("fixes the body while it makes room, so that typing cannot scroll the page", async () => {
+    turnAndBack();
+    expect(document.body.style.position).toBe("");
+    field.focus();
+    report(440, 894, 468);
+    expect(document.body.style.position).toBe("fixed");
+    // A fixed body's percentages are of the whole page, which the keyboard covers part of.
+    expect(document.body.style.height).toBe("468px");
+
+    field.blur();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.body.style.position).toBe("");
+    expect(document.body.style.height).toBe("100%");
   });
 
   it("takes over at the first size that cannot be right, turned or not", () => {

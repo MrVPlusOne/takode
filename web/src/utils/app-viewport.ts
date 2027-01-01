@@ -10,6 +10,10 @@
  * the first turn on, or at the first size that cannot be right, iOS is told to leave the page alone
  * (the tag loses that setting) and this makes room for the keyboard itself: the app takes the height
  * the visual viewport reports, or, when that cannot be right either, what the keyboard left before.
+ *
+ * While the visual viewport is reported as less than nothing, no caret counts as visible, so iOS would
+ * scroll the page to it at every key and the whole app would flicker. It never scrolls the page for
+ * something in a fixed element, so the body is fixed for as long as room is made.
  */
 import { isTouchDevice } from "./mobile.js";
 
@@ -17,6 +21,8 @@ import { isTouchDevice } from "./mobile.js";
 export const KEYBOARD_MIN_PX = 120;
 /** No keyboard leaves less of the page than this. */
 const VISIBLE_MIN_PX = 150;
+/** While the phone turns, sizes of both ways up are reported together; one that lasts this long is real. */
+const SETTLED_MS = 500;
 const APP_HEIGHT = "100dvh";
 const RESIZED_BY_BROWSER = /,?\s*interactive-widget=resizes-content/;
 
@@ -75,12 +81,13 @@ function makeRoomOnceTurned(win: Window): () => void {
   /** What the keyboard took when it was last measured right, by the page's width. */
   const keyboards = new Map<number, number>();
   let turned = false;
+  let settling: number | undefined;
 
   /** The keyboard's height by what is left of the page, or null when that cannot be right. */
   const measure = (visible: number): number | null => {
     const taken = fullHeight - visible;
     if (taken < KEYBOARD_MIN_PX || visible < VISIBLE_MIN_PX) return null;
-    keyboards.set(width, taken);
+    settling = win.setTimeout(() => keyboards.set(width, taken), SETTLED_MS);
     return taken;
   };
 
@@ -97,13 +104,17 @@ function makeRoomOnceTurned(win: Window): () => void {
     if (open) win.scrollTo(0, 0); // iOS moves the page up to show the field, which has its place already.
     // The transform also makes dialogs and menus, which are fixed, fit the room instead of the screen.
     body.style.transform = open ? `translateY(${win.visualViewport?.offsetTop ?? 0}px)` : "";
+    body.style.position = open ? "fixed" : "";
+    body.style.height = open ? `${height}px` : "100%";
     setAppHeight(html, open ? `${height}px` : APP_HEIGHT);
-    if (height === (madeRoom ?? fullHeight)) return;
-    madeRoom = open ? height : null;
+    const room = open ? height : null;
+    if (room === madeRoom) return;
+    madeRoom = room;
     win.dispatchEvent(new Event("resize"));
   };
 
   const onChange = () => {
+    win.clearTimeout(settling);
     const typing = isTypedIn(win.document.activeElement);
     if (win.innerWidth !== width) {
       width = win.innerWidth;
@@ -126,6 +137,7 @@ function makeRoomOnceTurned(win: Window): () => void {
   win.visualViewport?.addEventListener("scroll", onChange);
   win.document.addEventListener("focusout", onFocusOut);
   return () => {
+    win.clearTimeout(settling);
     win.removeEventListener("resize", onChange);
     win.visualViewport?.removeEventListener("resize", onChange);
     win.visualViewport?.removeEventListener("scroll", onChange);
