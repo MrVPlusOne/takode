@@ -13,7 +13,7 @@
  * already holds and unable to run a backend; `remove-session` takes it out again.
  */
 import { spawn } from "node:child_process";
-import { mkdir, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -156,7 +156,14 @@ async function start(fresh: boolean): Promise<void> {
     }
   }
 
-  if (fresh) await rm(res.home, { recursive: true, force: true });
+  if (fresh) {
+    // Files uploaded in a check are read-only with their folder (`server/upload-store.ts`), which stops `rm`.
+    const uploads = join(res.home, ".companion", "uploads");
+    for (const folder of await readdir(uploads, { withFileTypes: true }).catch(() => [])) {
+      if (folder.isDirectory()) await chmod(join(uploads, folder.name), 0o755);
+    }
+    await rm(res.home, { recursive: true, force: true });
+  }
   await mkdir(res.home, { recursive: true });
   await presetValidationSettings(res.home);
   const testKey = await openAITestKey();

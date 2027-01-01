@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { MAX_UPLOAD_PART_BYTES } from "../shared/uploads.js";
-import { sendUploadPart, startUpload, UploadRefusedError } from "./api/uploads.js";
+import { sendUploadPart, startUpload, UploadPartTooLargeError, UploadRefusedError } from "./api/uploads.js";
 import { useStore } from "./store.js";
 import { holdScreenWakeLock } from "./utils/screen-wake-lock.js";
 
@@ -31,6 +31,12 @@ const MIN_PART_BYTES = 256 * 1024;
 /** Parts are sized to take about this long, so a lost connection costs little and progress is steady. */
 const PART_SECONDS = 5;
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 15_000];
+
+/** With less than this per request something else is wrong, and a film would take thousands of them. */
+const SMALLEST_PART_BYTES = 16 * 1024;
+
+/** The most a part may carry on this page's way to the server: less once a proxy refused one as too large. */
+let partLimitBytes = MAX_UPLOAD_PART_BYTES;
 
 const files = new Map<string, { file: File; cancel: AbortController }>();
 let last: Promise<void> = Promise.resolve();
@@ -82,13 +88,21 @@ async function run(id: string, file: File, signal: AbortSignal): Promise<void> {
       );
       while (!finished) {
         updateUpload(id, { status: "uploading", sentBytes: received });
-        const part = await read(file.slice(received, received + partBytes));
+        const part = await read(file.slice(received, received + Math.min(partBytes, partLimitBytes)));
         const startedAt = performance.now();
         const offset = received;
-        ({ received, finished } = await sendUploadPart(id, offset, part, {
-          signal,
-          onProgress: (sent) => updateUpload(id, { sentBytes: offset + Math.min(sent, part.byteLength) }),
-        }));
+        try {
+          ({ received, finished } = await sendUploadPart(id, offset, part, {
+            signal,
+            onProgress: (sent) => updateUpload(id, { sentBytes: offset + Math.min(sent, part.byteLength) }),
+          }));
+        } catch (error) {
+          if (!(error instanceof UploadPartTooLargeError)) throw error;
+          partLimitBytes = Math.floor(part.byteLength / 2);
+          if (partLimitBytes >= SMALLEST_PART_BYTES) continue;
+          partLimitBytes = MAX_UPLOAD_PART_BYTES;
+          throw new UploadRefusedError("A proxy in front of Takode refuses uploads, even in small parts (413).");
+        }
         failures = 0;
         const bytesPerSecond = part.byteLength / Math.max(0.05, (performance.now() - startedAt) / 1000);
         partBytes = Math.round(

@@ -4,6 +4,9 @@ import type { StoredUploadList, UploadProgress, UploadStart } from "../../shared
 /** The server won't take this upload, and says why; anything else that goes wrong is worth another try. */
 export class UploadRefusedError extends Error {}
 
+/** A proxy in front of Takode takes no request this large; nginx allows 1 MB unless told otherwise. */
+export class UploadPartTooLargeError extends Error {}
+
 /** A connection that moves nothing for this long is taken for dead: a phone's can hang after sleep. */
 const STALLED_AFTER_MS = 30_000;
 
@@ -55,6 +58,7 @@ export function sendUploadPart(
     request.onload = () => {
       const body = parse(request.responseText);
       if (request.status === 200 && body) resolve(body);
+      else if (request.status === 413) reject(new UploadPartTooLargeError("The part is too large"));
       else if (refused(request.status)) reject(new UploadRefusedError(body?.error || request.statusText));
       else reject(new Error(body?.error || `Upload failed (${request.status})`));
     };

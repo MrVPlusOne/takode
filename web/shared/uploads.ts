@@ -4,7 +4,10 @@
  * phone continues where it stopped (`server/upload-store.ts`, `src/file-uploads.ts`).
  */
 
-/** The most one part may carry. The relay in front of Takode refuses bodies over 20 MB. */
+/**
+ * The most one part may carry. A proxy in front of Takode can allow less per request (nginx 1 MB by
+ * default); the browser then sends smaller parts.
+ */
 export const MAX_UPLOAD_PART_BYTES = 8 * 2 ** 20;
 
 /** Ids are made by the browser that picks the file and end up in a folder name. */

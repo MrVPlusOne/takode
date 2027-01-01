@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ startUpload: vi.fn(), sendUploadPart: vi.fn() }));
 vi.mock("./api/uploads.js", async (original) => ({ ...(await original<object>()), ...api }));
 
-import { UploadRefusedError } from "./api/uploads.js";
+import { UploadPartTooLargeError, UploadRefusedError } from "./api/uploads.js";
 import { cancelUpload, retryUpload, uploadFile, useFileUploads } from "./file-uploads.js";
 import { useStore } from "./store.js";
 
@@ -70,6 +70,32 @@ describe("uploadFile", () => {
     await vi.waitFor(() => expect(status("file-0002")).toBeUndefined());
     expect(server.get("file-0002")!.received).toBe(size);
     expect(api.sendUploadPart.mock.calls[1]![1]).toBe(received);
+  });
+
+  it("sends smaller parts once a proxy refuses one as too large, and keeps to them for the next file", async () => {
+    // nginx takes 1 MB per request unless told otherwise; parts grow past that on a fast connection.
+    const limit = 2 ** 20;
+    const send = api.sendUploadPart.getMockImplementation()!;
+    api.sendUploadPart.mockImplementation(async (id: string, offset: number, part: ArrayBuffer) => {
+      if (part.byteLength > limit) throw new UploadPartTooLargeError();
+      return send(id, offset, part);
+    });
+    const size = 6 * 2 ** 20;
+    uploadFile("file-0007", film(size));
+    uploadFile("file-0008", film(size));
+    await vi.waitFor(() => expect(status("file-0008")).toBeUndefined());
+    expect(server.get("file-0007")!.received).toBe(size);
+    expect(server.get("file-0008")!.received).toBe(size);
+    const refused = api.sendUploadPart.mock.calls.filter(([, , part]) => part.byteLength > limit);
+    expect(refused.length).toBeGreaterThan(0);
+    expect(refused.every(([id]) => id === "file-0007")).toBe(true);
+  });
+
+  it("says so when a proxy refuses even small parts", async () => {
+    api.sendUploadPart.mockRejectedValue(new UploadPartTooLargeError());
+    uploadFile("file-0009", film(2 ** 20));
+    await vi.waitFor(() => expect(status("file-0009")).toBe("failed"));
+    expect(useFileUploads.getState().uploads["file-0009"]?.error).toContain("proxy");
   });
 
   it("stops with the server's reason, and Retry tries again", async () => {
