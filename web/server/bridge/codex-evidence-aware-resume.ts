@@ -92,11 +92,14 @@ export function reconcileEvidenceAwareCodexResume(
     return true;
   }
 
-  if (evidence.presence === "absent") {
-    if (!beginCodexHistoryAbsentReplay(pending)) {
-      markCodexTurnRecoveryActionRequired(session, "recovery_failed", deps);
-      return true;
-    }
+  // An input Codex never acknowledged has no recovery of its own yet: once its replay is
+  // used up too, it gets the verification-first continuation below.
+  const replaying = evidence.presence === "absent" && beginCodexHistoryAbsentReplay(pending);
+  if (evidence.presence === "absent" && !replaying && evidence.turn) {
+    markCodexTurnRecoveryActionRequired(session, "recovery_failed", deps);
+    return true;
+  }
+  if (replaying) {
     markCodexTurnRecoveryHistoryPresence(session, pending, "absent", deps);
     actions.recordHistoryMilestone(pending, "replay_queued", {
       historyPresence: "absent",

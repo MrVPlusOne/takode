@@ -236,7 +236,7 @@ describe("leader direct-user response cutover ingestion", () => {
         return Reflect.get(object, key);
       },
     });
-    runtime.isCodexWorkerV2DeliveryFrozen = vi.fn(() => true);
+    runtime.isCodexDeliveryHeld = vi.fn(() => true);
     runtime.addPendingCodexInput = vi.fn((_session, pending) => {
       target.pendingCodexInputs.push(pending);
     });

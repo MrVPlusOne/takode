@@ -26,7 +26,7 @@ import {
   restoreQueuedNeedsInputResolutionNotices,
   shouldCommitNeedsInputReminderHistoryEntry,
 } from "./adapter-browser-routing-needs-input-reminder.js";
-import { isRecoverableCodexInitError } from "../codex-adapter-utils.js";
+import { isRecoverableCodexInitError, NO_CODEX_RECORD } from "../codex-adapter-utils.js";
 import {
   isActualHumanUserInput,
   isActualHumanUserMessage,
@@ -114,6 +114,7 @@ import { retireProvenInactiveCodexTurnAfterSteerFailure } from "./codex-steer-fa
 import { recoverNonDrainableCodexHeadTurn } from "./codex-nondrainable-turn-recovery.js";
 import {
   absoluteHistoryEnd,
+  awaitsCodexRecord,
   createCodexHistoryIncorporation,
   createCodexHistoryIncorporationForClient,
   markCodexHistoryRecorded,
@@ -304,7 +305,8 @@ export interface CodexRecoveryOrchestratorDeps {
     queuedInterruptSource?: InterruptSource | null,
   ) => UserDispatchTurnTarget;
   promoteNextQueuedTurn: (session: CodexRecoveryOrchestratorSessionLike) => boolean;
-  isCodexWorkerV2DeliveryFrozen: (sessionId: string) => boolean;
+  /** Whether input must stay queued for now: the session's machine is offline, or its worker-V2 cutover is running. */
+  isCodexDeliveryHeld: (sessionId: string) => boolean;
   injectUserMessage: (
     sessionId: string,
     content: string,
@@ -626,7 +628,7 @@ export function dispatchQueuedCodexTurns(
 ): void {
   if (
     serverWorkAdmission.isStopping() ||
-    deps.isCodexWorkerV2DeliveryFrozen(session.id) ||
+    deps.isCodexDeliveryHeld(session.id) ||
     isCodexTurnRecoveryContinuationInjectionPending(session)
   )
     return;
@@ -894,8 +896,7 @@ export function pokeStaleCodexPendingDelivery(
 ): boolean {
   const adapter = session.codexAdapter;
   if (session.backendType !== "codex") return false;
-  if (deps.isCodexWorkerV2DeliveryFrozen(session.id) || isCodexTurnRecoveryContinuationInjectionPending(session))
-    return false;
+  if (deps.isCodexDeliveryHeld(session.id) || isCodexTurnRecoveryContinuationInjectionPending(session)) return false;
   if (session.pendingCodexInputs.length === 0) return false;
   if (session.isGenerating) return false;
   if (!adapter || session.state.backend_state !== "connected" || !adapter.isConnected()) return false;
@@ -948,7 +949,7 @@ export function trySteerPendingCodexInputs(
   if (
     serverWorkAdmission.isStopping() ||
     session.interruptedDuringTurn ||
-    deps.isCodexWorkerV2DeliveryFrozen(session.id) ||
+    deps.isCodexDeliveryHeld(session.id) ||
     isCodexTurnRecoveryContinuationInjectionPending(session) ||
     (isSessionPaused(session) && unpausedCodexInputs(session).length === 0)
   )
@@ -1195,6 +1196,8 @@ export function registerCodexAdapterRecoveryLifecycle(
       if (meta.resumeSnapshot && !pendingRollback) {
         deps.hydrateCodexResumedHistory(session, meta.resumeSnapshot);
         reconcileCodexResumedTurn(session, meta.resumeSnapshot, deps);
+      } else if (!pendingRollback && !recyclePending && !adapter.reattached && awaitsCodexRecord(session)) {
+        reconcileCodexResumedTurn(session, NO_CODEX_RECORD, deps);
       }
       clearCodexRecoveryRuntimeState(session);
       broadcastCodexAutoPauseRecoveryTesting(session, deps);

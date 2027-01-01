@@ -265,6 +265,15 @@ export function formatCodexInitializationError(err: unknown, failureContext?: st
   return message;
 }
 
+/** What Codex reports of a conversation it just started in place of a lost one: nothing about earlier input. */
+export const NO_CODEX_RECORD: CodexResumeSnapshot = {
+  threadId: "",
+  turnCount: 0,
+  turns: [],
+  lastTurn: null,
+  threadStatus: null,
+};
+
 export function buildCodexResumeSnapshot(thread: Record<string, unknown> & { id: string }): CodexResumeSnapshot | null {
   const rawTurns = Array.isArray(thread.turns) ? thread.turns : [];
   const turns = rawTurns.filter((t): t is Record<string, unknown> => !!t && typeof t === "object");

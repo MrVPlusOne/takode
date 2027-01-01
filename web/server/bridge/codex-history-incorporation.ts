@@ -290,7 +290,10 @@ export function inspectCodexHistoryIncorporation(
   }
   if (state.recordedAt != null) return unknownEvidence("live_receipt_missing_from_snapshot", [expectedTurn]);
   const candidate = expectedTurn;
-  if (!candidate) return unknownEvidence("turn_not_loaded");
+  if (!candidate) {
+    if (!expectedTurnId && provesInputNeverReachedCodex(snapshot, turns)) return absentEvidence("never_received", null);
+    return unknownEvidence("turn_not_loaded");
+  }
   if (candidate.itemsView !== "full") {
     return {
       ...unknownEvidence(candidate.itemsView ? `items_${candidate.itemsView}` : "items_view_missing", [candidate]),
@@ -303,15 +306,7 @@ export function inspectCodexHistoryIncorporation(
   if (normalizeStatus(candidate.status) === "inprogress" && normalizeStatus(snapshot.threadStatus) !== "idle") {
     return { ...unknownEvidence("turn_still_active", [candidate]), turn: candidate };
   }
-  return {
-    presence: "absent",
-    reason: "full_turn_without_receipt",
-    turn: candidate,
-    candidateTurns: [candidate],
-    receiptItemIndex: null,
-    activityItems: [],
-    completeItems: true,
-  };
+  return absentEvidence("full_turn_without_receipt", candidate);
 }
 
 export function summarizeHistoryCorrelatedLocalActivity(
@@ -403,6 +398,47 @@ function normalizeItemType(value: unknown): string {
 
 function normalizeStatus(value: unknown): string {
   return typeof value === "string" ? value.replace(/[_-]/g, "").toLowerCase() : "";
+}
+
+/**
+ * Whether the head turn was sent to Codex and only Codex's record can tell what became of it.
+ * A new conversation in place of a lost one has no such record, so the turn must not wait for one.
+ */
+export function awaitsCodexRecord(session: { pendingCodexTurns: CodexOutboundTurn[] }): boolean {
+  const head = session.pendingCodexTurns[0];
+  return (
+    !!head?.historyIncorporation &&
+    !head.terminalHistoryReconciliation &&
+    (head.status === "dispatched" || head.status === "backend_acknowledged" || head.status === "recovery_pending")
+  );
+}
+
+/**
+ * Whether an idle thread's record rules out an input that Codex never acknowledged and
+ * that has no receipt in it. Such an input would be in one of the newest turns, which the
+ * record always holds. Only a turn that did work without showing what started it could
+ * hide the input; a turn that only compacted could not.
+ */
+function provesInputNeverReachedCodex(snapshot: CodexResumeSnapshot, turns: CodexResumeTurnSnapshot[]): boolean {
+  if (normalizeStatus(snapshot.threadStatus) !== "idle" || turns.length === 0) return false;
+  return turns.every(
+    (turn) =>
+      turn.itemsView === "full" &&
+      (turn.items.every(isContextCompactionItem) ||
+        turn.items.some((item) => normalizeItemType(item.type) === "usermessage")),
+  );
+}
+
+function absentEvidence(reason: string, turn: CodexResumeTurnSnapshot | null): CodexHistoryIncorporationEvidence {
+  return {
+    presence: "absent",
+    reason,
+    turn,
+    candidateTurns: turn ? [turn] : [],
+    receiptItemIndex: null,
+    activityItems: [],
+    completeItems: true,
+  };
 }
 
 function unknownEvidence(

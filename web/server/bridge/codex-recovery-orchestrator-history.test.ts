@@ -115,7 +115,7 @@ function makeDeps(): CodexRecoveryOrchestratorDeps {
     markTurnInterrupted: vi.fn(),
     markRunningFromUserDispatch: vi.fn(() => "current"),
     promoteNextQueuedTurn: vi.fn(() => false),
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
     emitTakodeEvent: vi.fn(),
     injectCompactionRecovery: vi.fn(),
     injectUserMessage: vi.fn(() => "sent"),

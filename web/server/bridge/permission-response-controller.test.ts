@@ -52,7 +52,7 @@ function makeSession(): AdapterBrowserRoutingSessionLike {
 
 function makeDeps(): AdapterBrowserRoutingDeps {
   return {
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
     broadcastToBrowsers: vi.fn(),
     emitTakodeEvent: vi.fn(),
     persistSession: vi.fn(),

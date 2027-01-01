@@ -1,5 +1,6 @@
 import { announceAttentionAlert } from "./bridge/session-notification-controller.js";
 import { hostIsOnline } from "./remote-host/session-machine.js";
+import { isSessionHostOffline } from "./bridge/host-held-input.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
 import { monitoredResultMessageId } from "./thread-monitoring.js";
 import type { ServerWebSocket } from "bun";
@@ -363,6 +364,13 @@ const WS_BRIDGE_VSCODE_WINDOW_STALE_MS = 30_000;
 const exactCodexRecoveryInjectionChainsByHost = new WeakMap<object, Map<string, Promise<void>>>();
 function readLauncherSession(host: any, sessionId: string) {
   return typeof host.launcher?.getSession === "function" ? host.launcher.getSession(sessionId) : undefined;
+}
+
+function isCodexDeliveryHeld(host: any, sessionId: string): boolean {
+  return (
+    isSessionHostOffline(host.sessions.get(sessionId)) ||
+    isCodexWorkerV2DeliveryFrozen(sessionId, readLauncherSession(host, sessionId)?.codexWorkerV2Cutover)
+  );
 }
 
 async function waitForSessionRoutesIdle(host: any, sessionId: string): Promise<void> {
@@ -1646,8 +1654,7 @@ export function getBrowserRoutingDeps(host: any) {
     sendToBrowser: (ws: unknown, browserMsg: BrowserIncomingMessage) =>
       sendToBrowserController(ws as ServerWebSocket<SocketData>, browserMsg),
     getLauncherSessionInfo: (sessionId: string) => readLauncherSession(host, sessionId),
-    isCodexWorkerV2DeliveryFrozen: (sessionId: string) =>
-      isCodexWorkerV2DeliveryFrozen(sessionId, readLauncherSession(host, sessionId)?.codexWorkerV2Cutover),
+    isCodexDeliveryHeld: (sessionId: string) => isCodexDeliveryHeld(host, sessionId),
     requestCodexIntentionalRelaunch: (targetSession: unknown, reason: string, delayMs?: number) =>
       (() => {
         const session = targetSession as Session;
@@ -1780,8 +1787,7 @@ export function getCodexRecoveryOrchestratorDeps(host: any) {
     ) => markRunningFromUserDispatchLifecycle(generationDeps, targetSession as Session, reason, queuedInterruptSource),
     promoteNextQueuedTurn: (targetSession: unknown) =>
       promoteNextQueuedTurnLifecycle(generationDeps, targetSession as Session),
-    isCodexWorkerV2DeliveryFrozen: (sessionId: string) =>
-      isCodexWorkerV2DeliveryFrozen(sessionId, readLauncherSession(host, sessionId)?.codexWorkerV2Cutover),
+    isCodexDeliveryHeld: (sessionId: string) => isCodexDeliveryHeld(host, sessionId),
     clearOptimisticRunningTimer: (targetSession: unknown, _reason: string) =>
       clearOptimisticRunningTimerLifecycle(targetSession as Session),
     clearCodexDisconnectGraceTimer: (targetSession: unknown, reason: string) =>

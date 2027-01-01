@@ -410,7 +410,7 @@ describe("persistent Codex outage recovery", () => {
       clearQueuedTurnLifecycleEntries: vi.fn(),
       getCancelablePendingCodexInputs: (target: any) =>
         target.pendingCodexInputs.filter((input: any) => input.cancelable),
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       markRunningFromUserDispatch: vi.fn(),
       persistSession: vi.fn(),
       queueCodexPendingStartBatch: vi.fn(),
@@ -463,7 +463,7 @@ describe("persistent Codex outage recovery", () => {
       clearQueuedTurnLifecycleEntries: vi.fn(),
       getCancelablePendingCodexInputs: (target: any) =>
         target.pendingCodexInputs.filter((input: any) => input.cancelable),
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       markRunningFromUserDispatch: vi.fn(),
       persistSession: vi.fn(),
       queueCodexPendingStartBatch: vi.fn(),

@@ -66,7 +66,7 @@ function makeSession(notifications: SessionNotification[] = []): AdapterBrowserR
 function makeDeps(options: { isOrchestrator?: boolean } = {}): AdapterBrowserRoutingDeps {
   let nextId = 0;
   return {
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
     broadcastToBrowsers: vi.fn(),
     emitTakodeEvent: vi.fn(),
     persistSession: vi.fn(),
@@ -1092,7 +1092,7 @@ describe("direct user needs-input reminders", () => {
     const session = makeSession();
     session.backendType = "codex";
     const deps = makeDeps({ isOrchestrator: true });
-    deps.isCodexWorkerV2DeliveryFrozen = vi.fn(() => true);
+    deps.isCodexDeliveryHeld = vi.fn(() => true);
     deps.addPendingCodexInput = vi.fn((targetSession, input) => {
       targetSession.pendingCodexInputs.push(input);
     });
@@ -1141,7 +1141,7 @@ describe("direct user needs-input reminders", () => {
       sendBrowserMessage: vi.fn(() => true),
     };
     const deps = makeDeps({ isOrchestrator: false });
-    deps.isCodexWorkerV2DeliveryFrozen = vi.fn(() => true);
+    deps.isCodexDeliveryHeld = vi.fn(() => true);
     deps.addPendingCodexInput = vi.fn((targetSession, input) => {
       targetSession.pendingCodexInputs.push(input);
     });

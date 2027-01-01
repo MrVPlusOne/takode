@@ -51,7 +51,7 @@ describe("Codex model-switch queued dispatch activity", () => {
       pruneStalePendingCodexHerdInputs: vi.fn(() => false),
       setPendingCodexInputsCancelable: vi.fn(),
       persistSession,
-      isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+      isCodexDeliveryHeld: vi.fn(() => false),
     } as any;
 
     dispatchQueuedCodexTurns(session, "session_meta", deps);

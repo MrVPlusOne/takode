@@ -129,7 +129,7 @@ describe("Codex deferred Thread Outcome Reminder delivery", () => {
     } as any;
     const deps = {
       getCodexHeadTurn: (target: any) => target.pendingCodexTurns[0] ?? null,
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       persistSession: vi.fn(),
       broadcastPendingCodexInputs: vi.fn(),
       pruneStalePendingCodexHerdInputs: vi.fn(() => false),
@@ -174,7 +174,7 @@ describe("Codex deferred Thread Outcome Reminder delivery", () => {
       codexAdapter: { getCurrentTurnId: () => "turn-current", isConnected: () => true, sendBrowserMessage },
     } as any;
     const deps = {
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       clearCodexFreshTurnRequirement: vi.fn(),
       pruneStalePendingCodexHerdInputs: vi.fn(() => false),
       broadcastPendingCodexInputs: vi.fn(),

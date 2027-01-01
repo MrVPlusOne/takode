@@ -76,7 +76,7 @@ function makeDeps(): CodexRecoveryOrchestratorDeps {
     markTurnInterrupted: vi.fn(),
     broadcastStatusChange: vi.fn(),
     markRunningFromUserDispatch: vi.fn(() => "current" as const),
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
     injectUserMessage: vi.fn(() => "sent" as const),
   } as unknown as CodexRecoveryOrchestratorDeps;
 }
@@ -470,7 +470,7 @@ describe("pokeStaleCodexPendingDelivery", () => {
 
   it("does not poke or dispatch while the worker V2 cutover gate is frozen", () => {
     const { session, deps } = makeStalePendingDeliverySession();
-    deps.isCodexWorkerV2DeliveryFrozen = vi.fn(() => true);
+    deps.isCodexDeliveryHeld = vi.fn(() => true);
 
     const poked = pokeStaleCodexPendingDelivery(session, "worker_v2_cutover", deps, {
       triggeringInputId: "new-input",

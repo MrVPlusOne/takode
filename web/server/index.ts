@@ -101,7 +101,7 @@ import { HostLinkManager } from "./remote-host/host-link-manager.js";
 import { startCodexHomeCleanup } from "./codex-home-cleanup.js";
 import { HostReturnLaunches } from "./host-return-launches.js";
 import { HostOutageAlerts, describeHeldWork } from "./remote-host/host-outage-alerts.js";
-import { flushHeldSdkMessages } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
+import { deliverInputHeldForHost } from "./bridge/host-held-input.js";
 import { HostUpdateSessions } from "./remote-host/host-update-sessions.js";
 import { hostPortFor, hostPortGate, mainPortHostRefusal } from "./remote-host/host-port.js";
 import { configureMachineSettings } from "./remote-host/machine-settings.js";
@@ -897,7 +897,8 @@ hostLinks.onStatusChange((status) => {
   for (const info of launcher.listSessions()) {
     if (info.hostId !== status.hostId) continue;
     const session = wsBridge.getSession(info.sessionId);
-    if (session && info.hostProcId && hostLinks.hasProcess(info.hostId, info.hostProcId)) flushHeldSdkMessages(session);
+    if (session && info.hostProcId && hostLinks.hasProcess(info.hostId, info.hostProcId))
+      deliverInputHeldForHost(session, wsBridge.getCodexRecoveryOrchestratorDeps());
     herdEventDispatcher.onHostOnline(info.sessionId);
   }
 });

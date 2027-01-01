@@ -122,7 +122,7 @@ describe("chronological Codex delivery", () => {
     const deps: any = {
       getCodexHeadTurn: (s: any) => s.pendingCodexTurns[0] ?? null,
       persistSession: vi.fn(),
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       pruneStalePendingCodexHerdInputs: () => false,
       formatVsCodeSelectionPrompt: () => "",
       broadcastPendingCodexInputs: vi.fn(),
@@ -187,7 +187,7 @@ describe("chronological Codex delivery", () => {
 
     expect(
       trySteerPendingCodexInputs(session, "timer", {
-        isCodexWorkerV2DeliveryFrozen: () => boundary === "frozen",
+        isCodexDeliveryHeld: () => boundary === "frozen",
       } as any),
     ).toBe(false);
     expect(send).not.toHaveBeenCalled();

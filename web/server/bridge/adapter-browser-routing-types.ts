@@ -193,7 +193,7 @@ export interface AdapterBrowserRoutingDeps {
   rebuildQueuedCodexPendingStartBatch: (session: AdapterBrowserRoutingSessionLike) => void;
   trySteerPendingCodexInputs: (session: AdapterBrowserRoutingSessionLike, reason: string) => boolean;
   sendToBrowser: (ws: unknown, msg: BrowserIncomingMessage) => void;
-  isCodexWorkerV2DeliveryFrozen: (sessionId: string) => boolean;
+  isCodexDeliveryHeld: (sessionId: string) => boolean;
   /** The instructions Takode would launch the session with now (see `instruction-change-notice.ts`). */
   currentLaunchInstructions?: (sessionId: string) => string | undefined;
   getLauncherSessionInfo: (sessionId: string) =>

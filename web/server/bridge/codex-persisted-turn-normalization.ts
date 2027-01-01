@@ -3,6 +3,8 @@ import {
   normalizeCodexTerminalHistoryReconciliation,
 } from "./codex-history-incorporation.js";
 
+const INVALID_RESTORED_DECISION = "invalid_restored_terminal_reconciliation";
+
 export function normalizePersistedCodexTurn(turn: any, now = Date.now()): any {
   const normalized = {
     ...turn,
@@ -71,14 +73,19 @@ export function normalizePersistedCodexTurn(turn: any, now = Date.now()): any {
   }
   const shouldStageUnknownRecovery =
     normalized.historyTrackingUnknown === true && normalized.status !== "backend_acknowledged";
-  if (normalized.status === "recovery_pending" || shouldStageUnknownRecovery) {
+  // Saved without a decision, or with the guess an earlier restart made for lack of one.
+  const undecided =
+    turn.terminalHistoryReconciliation == null ||
+    normalized.terminalHistoryReconciliation?.reason === INVALID_RESTORED_DECISION;
+  if (normalized.status === "recovery_pending" && historyIncorporation && undecided) {
+    // The next resume brings Codex's own record, which decides.
+    normalized.terminalHistoryReconciliation = undefined;
+  } else if (normalized.status === "recovery_pending" || shouldStageUnknownRecovery) {
     normalized.status = "recovery_pending";
     normalized.terminalHistoryReconciliation ??= {
       presence: "unknown",
       reason:
-        normalized.historyTrackingUnknown === true
-          ? "restored_history_tracking_unknown"
-          : "invalid_restored_terminal_reconciliation",
+        normalized.historyTrackingUnknown === true ? "restored_history_tracking_unknown" : INVALID_RESTORED_DECISION,
       action: "continue",
       continuationMode: "verify_then_continue",
       classifiedAt: now,

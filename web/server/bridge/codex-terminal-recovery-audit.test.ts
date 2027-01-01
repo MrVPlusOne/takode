@@ -107,7 +107,7 @@ describe("terminal Codex recovery audit", () => {
     const deps = {
       ...dependencies(),
       broadcastPendingCodexInputs: vi.fn(),
-      isCodexWorkerV2DeliveryFrozen: () => false,
+      isCodexDeliveryHeld: () => false,
       pruneStalePendingCodexHerdInputs: vi.fn(),
     };
     archiveUnrelatedTerminalCodexRecovery(s, "new-owner", deps);

@@ -150,7 +150,7 @@ function deps(session: CodexRecoveryOrchestratorSessionLike): CodexRecoveryOrche
     setGenerating: vi.fn(),
     markRunningFromUserDispatch: vi.fn(() => "current"),
     promoteNextQueuedTurn: vi.fn(() => false),
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
   } as unknown as CodexRecoveryOrchestratorDeps;
 }
 

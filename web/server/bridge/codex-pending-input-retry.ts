@@ -5,7 +5,7 @@ import type { AdapterBrowserRoutingDeps, AdapterBrowserRoutingSessionLike } from
 type RetryDeps = Pick<
   AdapterBrowserRoutingDeps,
   | "broadcastToBrowsers"
-  | "isCodexWorkerV2DeliveryFrozen"
+  | "isCodexDeliveryHeld"
   | "markRunningFromUserDispatch"
   | "persistSession"
   | "queueCodexPendingStartBatch"
@@ -33,7 +33,7 @@ export function retryFailedCodexPendingInput(
     inputs: compactPendingCodexInputsForBrowser(session.pendingCodexInputs),
   });
 
-  const deliveryFrozen = deps.isCodexWorkerV2DeliveryFrozen(session.id);
+  const deliveryFrozen = deps.isCodexDeliveryHeld(session.id);
   const activeTurnRoute: ActiveTurnRoute | null = input.threadKey
     ? { threadKey: input.threadKey, ...(input.questId ? { questId: input.questId } : {}) }
     : null;

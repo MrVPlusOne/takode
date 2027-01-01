@@ -153,7 +153,7 @@ function makeHarness(session: CodexRecoveryOrchestratorSessionLike, events: stri
     pruneStalePendingCodexHerdInputs: vi.fn(() => false),
     setPendingCodexInputsCancelable,
     persistSession,
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
   };
   const rebuildQueuedCodexPendingStartBatch = vi.fn();
   const completeCodexLeaderRecycle = vi.fn(() => events.push("launcher-complete"));
@@ -806,7 +806,7 @@ describe("Codex resumed-turn co-owner canonicalization", () => {
       }),
       markRunningFromUserDispatch: vi.fn(() => "current" as const),
       promoteNextQueuedTurn: vi.fn(() => false),
-      isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+      isCodexDeliveryHeld: vi.fn(() => false),
       injectUserMessage,
       setAttentionError: vi.fn(),
     } as any;

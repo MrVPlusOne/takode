@@ -212,7 +212,7 @@ describe("MessageBubble injected event search highlighting", () => {
     const msg = makeMessage({
       role: "user",
       content: [
-        "Takode stopped after the partial response above.",
+        "Takode could not confirm that the work above was finished, so it stopped there.",
         "Review the partial response and send a new instruction in this thread only if the intended outcome is still missing.",
       ].join("\n"),
       agentSource: {

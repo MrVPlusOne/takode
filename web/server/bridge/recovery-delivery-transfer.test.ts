@@ -281,7 +281,7 @@ describe("recovery delivery transfer ownership", () => {
       emitTakodeEvent: vi.fn(),
       persistSession: vi.fn(),
       isHerdEventSource: () => false,
-      isCodexWorkerV2DeliveryFrozen: () => true,
+      isCodexDeliveryHeld: () => true,
       rebuildQueuedCodexPendingStartBatch: vi.fn(),
     } as unknown as AdapterBrowserRoutingDeps;
     await routeAdapterBrowserMessage(

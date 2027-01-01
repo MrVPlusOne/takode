@@ -2,6 +2,7 @@ import {
   beginCodexHistoryAbsentReplay,
   stageCodexTerminalHistoryReconciliation,
 } from "./codex-history-incorporation.js";
+import { appendCodexLeaderRecoveryDiagnostic } from "./codex-leader-recovery-diagnostic.js";
 import { finalizeCodexBatchBrowserHistory } from "./codex-pending-input-history.js";
 import { recordCodexHistoryMilestoneProof } from "./codex-recovery-diagnostics.js";
 import { blocksAutomaticCodexResumeTurnRecovery } from "./codex-provider-result-recovery.js";
@@ -12,6 +13,7 @@ import {
   archiveUnrelatedTerminalCodexRecovery,
   retireTerminalCodexRecoveryOwner,
   clearCodexTurnRecoveryForOwner,
+  isRecoveryContinuationTurn,
   markCodexTurnRecoveryActionRequired,
   markCodexTurnRecoveryHistoryPresence,
   markCodexTurnRecoveryOwnerActionRequired,
@@ -113,10 +115,33 @@ export function advanceCodexTerminalHistoryReconciliation(
     if (retireTerminalCodexRecoveryOwner(session, head, deps)) continue;
     archiveUnrelatedTerminalCodexRecovery(session, head.userMessageId, deps);
     const current = session.state.codex_turn_recovery ?? null;
-    if (current && (current.status !== "recovering" || current.originalOwnerId !== head.userMessageId)) return true;
+    // The active recovery settles through its own continuation, so that turn must not wait for it.
+    const isOwnContinuation = isRecoveryContinuationTurn(session, head);
+    if (
+      current &&
+      !isOwnContinuation &&
+      (current.status !== "recovering" || current.originalOwnerId !== head.userMessageId)
+    )
+      return true;
 
     head.terminalHistoryReconciliation = undefined;
     head.historyTrackingUnknown = undefined;
+    if (isOwnContinuation && current && (plan.action === "action_required" || plan.action === "continue")) {
+      // A continuation gets no continuation of its own. Say so and let the later turns through.
+      recordCodexHistoryMilestoneProof(session, head, "automatic_recovery_blocked", {
+        historyPresence: plan.presence,
+        classification: plan.reason,
+      });
+      markCodexTurnRecoveryActionRequired(session, "continuation_interrupted", deps);
+      appendCodexLeaderRecoveryDiagnostic(
+        session,
+        current.recoveryId,
+        resolveCodexTurnRecoveryRoute(session, head),
+        deps,
+      );
+      deps.persistSession(session);
+      continue;
+    }
     if (plan.action === "complete") {
       recordCodexHistoryMilestoneProof(session, head, "completed_from_history", {
         historyPresence: plan.presence,

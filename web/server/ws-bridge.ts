@@ -1825,7 +1825,7 @@ export class WsBridge {
     return getBrowserRoutingDepsController(this);
   }
 
-  private getCodexRecoveryOrchestratorDeps() {
+  getCodexRecoveryOrchestratorDeps() {
     return getCodexRecoveryOrchestratorDepsController(this);
   }
 

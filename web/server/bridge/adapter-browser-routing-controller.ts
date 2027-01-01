@@ -1314,7 +1314,7 @@ export function routeAdapterBrowserMessage(
       const currentTurnId = session.codexAdapter?.getCurrentTurnId() ?? null;
       const isHerdEvent = deps.isHerdEventSource(msg.agentSource);
       const deliveryReason = isHerdEvent ? "herd_event_message" : "browser_user_message";
-      const deliveryFrozen = deps.isCodexWorkerV2DeliveryFrozen(session.id);
+      const deliveryFrozen = deps.isCodexDeliveryHeld(session.id);
       if (!deliveryFrozen && ingested.historyEntry.id && !trustedCodexRecoveryRoute) {
         deps.pokeStaleCodexPendingDelivery(session, deliveryReason, {
           triggeringInputId: ingested.historyEntry.id,

@@ -72,7 +72,7 @@ function recoveryDeps(pending?: CodexOutboundTurn): CodexRecoveryOrchestratorDep
     markTurnInterrupted: vi.fn(),
     broadcastStatusChange: vi.fn(),
     markRunningFromUserDispatch: vi.fn(() => "current" as const),
-    isCodexWorkerV2DeliveryFrozen: vi.fn(() => false),
+    isCodexDeliveryHeld: vi.fn(() => false),
   } as unknown as CodexRecoveryOrchestratorDeps;
 }
 

@@ -22,7 +22,7 @@ type PendingInputActionDeps = Pick<
   | "broadcastToBrowsers"
   | "clearQueuedTurnLifecycleEntries"
   | "getCancelablePendingCodexInputs"
-  | "isCodexWorkerV2DeliveryFrozen"
+  | "isCodexDeliveryHeld"
   | "markRunningFromUserDispatch"
   | "persistSession"
   | "persistHistoryMetadataRepair"
@@ -77,14 +77,21 @@ export function handleCodexPendingInputAction(
   const cancelledHeadPendingInput = cancelableHeadId === msg.id;
   markCodexAutoPauseRecoveryDiscarded(session, pendingInput.autoPauseRecoveries, Date.now(), deps);
   const activeTurnId = session.codexAdapter?.getCurrentTurnId() ?? null;
+  // Turns waiting for recovery hold other messages, which this cancel does not drop.
+  const recovering = session.pendingCodexTurns.filter(
+    (turn) => turn.status === "recovery_pending" && !(turn.pendingInputIds ?? [turn.userMessageId]).includes(msg.id),
+  );
   session.pendingCodexTurns = activeTurnId
-    ? session.pendingCodexTurns.filter((turn) => turn.turnId === activeTurnId)
-    : session.pendingCodexTurns.filter((turn) => turn.status === "queued" && turn.turnId == null).slice(0, 1);
+    ? session.pendingCodexTurns.filter((turn) => turn.turnId === activeTurnId || recovering.includes(turn))
+    : [
+        ...recovering,
+        ...session.pendingCodexTurns.filter((turn) => turn.status === "queued" && turn.turnId == null).slice(0, 1),
+      ];
   deps.clearQueuedTurnLifecycleEntries(session);
   const removed = deps.removePendingCodexInput(session, msg.id);
   const remainingCancelableInputs = deps.getCancelablePendingCodexInputs(session);
   if (!activeTurnId && remainingCancelableInputs.length === 0) {
-    session.pendingCodexTurns = [];
+    session.pendingCodexTurns = recovering;
   } else if (remainingCancelableInputs.length > 0) {
     if (!activeTurnId && cancelledHeadPendingInput) {
       deps.queueCodexPendingStartBatch(session, "cancel_pending_codex_input");
