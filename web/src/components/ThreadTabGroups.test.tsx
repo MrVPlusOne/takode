@@ -334,10 +334,10 @@ describe("ThreadGroupBar", () => {
       renderBar();
       fireEvent.click(groupTab("idle"));
       const list = screen.getByTestId("thread-tab-group-list");
-      expect(list.style.maxHeight).toBe("min(60dvh, 892px)");
+      expect(list.style.maxHeight).toBe("min(var(--app-height)*0.6, 892px)");
       viewport.height = 500;
       act(() => listeners.get("resize")!());
-      expect(list.style.maxHeight).toBe("min(60dvh, 492px)");
+      expect(list.style.maxHeight).toBe("min(var(--app-height)*0.6, 492px)");
     } finally {
       vi.unstubAllGlobals();
     }

@@ -451,7 +451,7 @@ function ZoomableFigure({ src, name, thumbnail = false }: { src: string; name: s
         <RetryingImage
           src={src}
           alt=""
-          className={`${thumbnail ? "max-h-40" : "max-h-[70vh]"} max-w-full rounded-lg border border-cc-border`}
+          className={`${thumbnail ? "max-h-40" : "max-h-app-70"} max-w-full rounded-lg border border-cc-border`}
         />
       </button>
       {open && <Lightbox src={src} download={{ url: src, name }} onClose={() => setOpen(false)} />}

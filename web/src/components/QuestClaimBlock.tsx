@@ -197,7 +197,7 @@ export function QuestClaimBlock({
             role="dialog"
             aria-modal="true"
             aria-label={`Quest details: ${title}`}
-            className="w-[min(760px,100%)] max-h-[88dvh] bg-cc-card border border-cc-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-[min(760px,100%)] max-h-app-88 bg-cc-card border border-cc-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3 border-b border-cc-border">

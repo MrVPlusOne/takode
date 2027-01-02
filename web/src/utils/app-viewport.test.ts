@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installAppViewportSizing, roomMade, visibleSpan } from "./app-viewport.js";
+import { installAppViewportSizing, reportedHeights, roomMade, visibleSpan } from "./app-viewport.js";
 
 class MockVisualViewport extends EventTarget {
   height: number;
@@ -67,12 +67,13 @@ describe("on an iPhone", () => {
   let field: HTMLTextAreaElement;
   let tag: HTMLMetaElement;
   let stop: () => void;
+  let sizes: { page: number; visible: number };
 
   /** What iOS reports: the page's size, and what the visual viewport shows of it. */
   function report(width: number, height: number, visible = height, offsetTop = 0) {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
-    Object.assign(visual, { height: visible, offsetTop });
+    sizes = { page: height, visible };
+    visual.offsetTop = offsetTop;
     window.dispatchEvent(new Event("resize"));
     visual.dispatchEvent(new Event("resize"));
   }
@@ -86,6 +87,8 @@ describe("on an iPhone", () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     visual = Object.assign(new MockVisualViewport(894), { offsetTop: 0 });
     Object.defineProperty(window, "visualViewport", { configurable: true, value: visual });
+    Object.defineProperty(window, "innerHeight", { configurable: true, get: () => sizes.page });
+    Object.defineProperty(visual, "height", { configurable: true, get: () => sizes.visible });
     report(440, 894);
     document.head.innerHTML = `<meta name="viewport" content="${TAG}">`;
     tag = document.querySelector("meta")!;
@@ -95,6 +98,8 @@ describe("on an iPhone", () => {
   });
   afterEach(() => {
     stop();
+    window.sessionStorage.clear();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.head.innerHTML = "";
     document.body.innerHTML = "";
@@ -142,7 +147,6 @@ describe("on an iPhone", () => {
     report(440, 894, wrong);
     expect(html.style.height).toBe("468px");
     expect(visibleSpan().height).toBe(468);
-    vi.useRealTimers();
   });
 
   // Turned while typing, the page was 440 x 440 for a moment: the height of one way up with the width
@@ -164,7 +168,6 @@ describe("on an iPhone", () => {
     report(440, 894);
     report(440, 894, -62);
     expect(html.style.height).toBe("468px");
-    vi.useRealTimers();
   });
 
   // jsdom can't scroll to a caret; Safari's engine was seen to do it at every key with the body in the
@@ -192,6 +195,52 @@ describe("on an iPhone", () => {
     expect(html.style.height).toBe("447px"); // No keyboard was measured yet: half the page.
     // Told to leave the page alone, iOS reports it whole again, and what the keyboard leaves of it.
     report(440, 894, 468);
+    expect(html.style.height).toBe("468px");
+  });
+
+  // The tab group menu showed two of nine rows: the height below zero had stayed after the keyboard
+  // closed, and a menu limited to what is visible got its least height.
+  it("gives scripts the real height where iOS keeps a wrong one after the keyboard closed", () => {
+    turnAndBack();
+    const heights: number[] = [];
+    visual.addEventListener("resize", () => heights.push(visual.height));
+    report(440, 894, -62);
+    expect([window.innerHeight, visual.height]).toEqual([894, 894]);
+    expect(heights.at(-1)).toBe(894);
+    expect(html.style.getPropertyValue("--app-height")).toBe("100dvh");
+    expect(reportedHeights()).toEqual({ page: 894, visible: -62 }); // For the UI log.
+  });
+
+  it("gives scripts the height above the keyboard while typing, and tells them when it changes", async () => {
+    turnAndBack();
+    field.focus();
+    const heights: number[][] = [];
+    window.addEventListener("resize", () => heights.push([window.innerHeight, visual.height]));
+    report(440, 894, 468);
+    expect(heights.at(-1)).toEqual([468, 468]);
+    // The keyboard goes and iOS says nothing.
+    field.blur();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(heights.at(-1)).toEqual([894, 894]);
+  });
+
+  it("still knows after a reload that the phone was turned, and how high its keyboard is", () => {
+    vi.useFakeTimers();
+    turnAndBack();
+    field.focus();
+    report(440, 894, 468);
+    vi.advanceTimersByTime(1000);
+    field.blur();
+    stop();
+    expect(window.innerHeight).toBe(894);
+
+    tag.content = TAG;
+    report(440, 894, -62);
+    stop = installAppViewportSizing(window);
+    expect(tag.content).not.toContain("interactive-widget");
+    expect(visual.height).toBe(894);
+    field.focus();
+    report(440, 894, -62);
     expect(html.style.height).toBe("468px");
   });
 

@@ -49,7 +49,7 @@ export function SearchSheet({
       aria-label={label}
       className={`flex flex-col bg-cc-card text-cc-fg shadow-2xl ${
         fixed
-          ? "h-[88dvh] rounded-t-2xl border-t border-cc-border md:h-[75vh] md:w-[42rem] md:rounded-2xl md:border"
+          ? "h-app-88 rounded-t-2xl border-t border-cc-border md:h-app-75 md:w-[42rem] md:rounded-2xl md:border"
           : "h-[36rem] w-full max-w-[42rem] rounded-2xl border border-cc-border"
       }`}
       onKeyDown={onKeyDown}
@@ -74,7 +74,7 @@ export function SearchSheet({
   // at the same size wherever they are opened from.
   return createPortal(
     <div
-      className={`fixed inset-0 ${layerClassName} flex flex-col justify-end bg-black/40 md:items-center md:justify-start md:pt-[10vh]`}
+      className={`fixed inset-0 ${layerClassName} flex flex-col justify-end bg-black/40 md:items-center md:justify-start md:pt-[calc(var(--app-height)*0.1)]`}
       {...backdropClickProps((event) => {
         if (event.target === event.currentTarget) onClose();
       })}

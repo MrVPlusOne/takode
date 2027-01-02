@@ -1177,7 +1177,7 @@ export function MemoryPage({ embedded = false }: MemoryPageProps) {
     );
 
   return (
-    <div className={`${embedded ? "h-full" : "min-h-screen"} bg-cc-bg text-cc-fg`}>
+    <div className={`${embedded ? "h-full" : "min-h-app-100"} bg-cc-bg text-cc-fg`}>
       <div className="flex h-full min-w-0 flex-col overflow-hidden">
         <header className="shrink-0 border-b border-cc-border px-3 py-2">
           <div className="flex flex-col gap-2">

@@ -545,7 +545,7 @@ export function ComposerQuestionLine({
       {unfolded && (
         <div
           key={question.id}
-          className="max-h-[min(calc(var(--app-height,100dvh)*0.38),20rem)] overflow-y-auto overscroll-contain px-3 pb-2 [&>div]:mt-0 [&>div]:!w-full"
+          className="max-h-[min(calc(var(--app-height)*0.38),20rem)] overflow-y-auto overscroll-contain px-3 pb-2 [&>div]:mt-0 [&>div]:!w-full"
           data-testid="composer-question-card"
         >
           <NotificationMarker

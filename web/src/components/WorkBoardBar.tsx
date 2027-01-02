@@ -306,7 +306,7 @@ function DetailedWorkBoardPanel({
 
   return (
     <div
-      className="max-h-[55dvh] overflow-y-auto border-b border-cc-border bg-cc-card"
+      className="max-h-app-55 overflow-y-auto border-b border-cc-border bg-cc-card"
       data-testid="workboard-panel"
       data-view={view}
     >

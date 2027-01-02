@@ -146,7 +146,7 @@ function ScreenThumbnail({
       data-testid="screen-preview-zoom"
       aria-label={`Enlarge ${label} screenshot`}
       onClick={onOpen}
-      className="block w-full aspect-[4/3] max-h-[min(26dvh,13rem)] cursor-zoom-in border-t border-cc-border"
+      className="block w-full aspect-[4/3] max-h-[min(var(--app-height)*0.26,13rem)] cursor-zoom-in border-t border-cc-border"
     >
       {size && (
         <img

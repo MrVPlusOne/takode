@@ -86,7 +86,7 @@ function InAppPageViewer({ page, onClose }: { page: InAppPage; onClose: () => vo
         role="dialog"
         aria-modal="true"
         aria-label={name}
-        className="flex h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-cc-border bg-cc-bg shadow-2xl"
+        className="flex h-[calc(var(--app-height)-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-cc-border bg-cc-bg shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3 border-b border-cc-border bg-cc-card px-4 py-3">

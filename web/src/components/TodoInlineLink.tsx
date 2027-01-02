@@ -266,7 +266,7 @@ function TodoPreview({
         aria-modal="true"
         aria-label="To-do"
         tabIndex={-1}
-        className={`flex max-h-[85dvh] w-full flex-col rounded-t-2xl border border-cc-border bg-cc-card text-left shadow-2xl focus:outline-none sm:rounded-2xl ${desktop ? "sm:max-w-[60rem]" : "sm:max-w-md"}`}
+        className={`flex max-h-app-85 w-full flex-col rounded-t-2xl border border-cc-border bg-cc-card text-left shadow-2xl focus:outline-none sm:rounded-2xl ${desktop ? "sm:max-w-[60rem]" : "sm:max-w-md"}`}
         data-testid="todo-preview"
       >
         <div className="flex items-center gap-2 px-4 pt-3 text-[11px] text-cc-muted">

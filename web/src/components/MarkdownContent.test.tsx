@@ -256,7 +256,7 @@ describe("MarkdownContent tables", () => {
     expect(document.body.style.overflow).toBe("hidden");
     expect(screen.getAllByText("Soups")).toHaveLength(2);
     expect(dialog.className).toContain("max-w-none");
-    expect(dialog.className).toContain("h-[calc(100vh-2rem)]");
+    expect(dialog.className).toContain("h-[calc(var(--app-height)-2rem)]");
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("markdown-table-dialog")).toBeNull();

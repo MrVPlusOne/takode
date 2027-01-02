@@ -156,7 +156,7 @@ export function FolderPicker({ initialPath, recentDirsKey, hostId, onSelect, onC
       {...backdropClickProps(onClose)}
     >
       <div
-        className="w-full max-w-lg h-[min(480px,90dvh)] mx-0 sm:mx-4 flex flex-col bg-cc-bg border border-cc-border rounded-t-[14px] sm:rounded-[14px] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg h-[min(480px,var(--app-height)*0.9)] mx-0 sm:mx-4 flex flex-col bg-cc-bg border border-cc-border rounded-t-[14px] sm:rounded-[14px] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -1104,7 +1104,7 @@ function ExitPlanModeDisplay({ input }: { input: Record<string, unknown> }) {
   return (
     <div className="space-y-3">
       {plan && (
-        <div className="max-h-[50vh] overflow-y-auto pr-1">
+        <div className="max-h-app-50 overflow-y-auto pr-1">
           <MarkdownContent text={plan} size="sm" />
         </div>
       )}

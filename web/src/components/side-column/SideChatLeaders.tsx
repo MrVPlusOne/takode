@@ -87,7 +87,7 @@ export function SideChatLeaderMenu({ mainLeaderId }: { mainLeaderId: string | nu
         <div
           ref={listRef}
           role="menu"
-          className="absolute left-0 top-full z-40 mt-1 max-h-[60dvh] w-[17rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-cc-border bg-cc-card py-1 shadow-xl"
+          className="absolute left-0 top-full z-40 mt-1 max-h-app-60 w-[17rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-cc-border bg-cc-card py-1 shadow-xl"
           data-testid="side-new-chat-leaders"
           onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
         >

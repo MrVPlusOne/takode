@@ -38,7 +38,7 @@ export function TodoStatusLine({ sessionId }: { sessionId: string }) {
     <div ref={containerRef} className="shrink-0 flex flex-col min-h-0">
       {/* Expanded task list — inline, pushes chat content up */}
       {popoverOpen && (
-        <div className="border-t border-cc-border bg-cc-card max-h-[40dvh] overflow-y-auto">
+        <div className="border-t border-cc-border bg-cc-card max-h-app-40 overflow-y-auto">
           <div className="px-3 py-2 border-b border-cc-border/50 flex items-center justify-between">
             <span className="text-[11px] font-semibold text-cc-fg">Current To-Dos</span>
             <span className="text-[10px] text-cc-muted tabular-nums">

@@ -190,7 +190,7 @@ export function NamerDebugPanel() {
           >
             <div
               className="bg-cc-bg border border-cc-border rounded-xl shadow-2xl flex flex-col"
-              style={{ width: "calc(100vw - 48px)", height: "calc(100vh - 48px)", maxWidth: "1400px" }}
+              style={{ width: "calc(100vw - 48px)", height: "calc(var(--app-height) - 48px)", maxWidth: "1400px" }}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}

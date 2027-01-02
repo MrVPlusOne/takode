@@ -16,7 +16,7 @@ export function TerminalWindow({ name, place }: { name: string; place: TerminalP
     [name],
   );
   return (
-    <div className="h-[100dvh] bg-cc-bg font-sans-ui text-cc-fg antialiased" data-testid="terminal-window">
+    <div className="h-app-100 bg-cc-bg font-sans-ui text-cc-fg antialiased" data-testid="terminal-window">
       <TerminalPane
         terminalKey={terminalWindowKey(name)}
         start={start}

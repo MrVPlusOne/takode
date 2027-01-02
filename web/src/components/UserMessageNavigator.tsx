@@ -235,7 +235,7 @@ export function UserMessageNavigator({
   const hasTargets = navigationTargets.length > 0;
   const selectorClassName = isTouch
     ? "fixed z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-cc-border bg-cc-card text-cc-fg shadow-[0_25px_60px_rgba(0,0,0,0.5)]"
-    : "absolute bottom-[calc(100%+0.5rem)] right-0 z-20 flex max-h-[min(420px,calc(100vh-12rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-cc-border bg-cc-card shadow-xl sm:bottom-0 sm:right-[calc(100%+0.5rem)] sm:w-[360px]";
+    : "absolute bottom-[calc(100%+0.5rem)] right-0 z-20 flex max-h-[min(420px,calc(var(--app-height)-12rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-cc-border bg-cc-card shadow-xl sm:bottom-0 sm:right-[calc(100%+0.5rem)] sm:w-[360px]";
   const selectorDialog =
     hasTargets && open ? (
       <div

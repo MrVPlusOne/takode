@@ -262,7 +262,7 @@ function FileViewer({
         className={
           docked
             ? "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-cc-bg"
-            : "flex h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-cc-border bg-cc-bg shadow-2xl sm:h-[calc(100dvh-3rem)]"
+            : "flex h-[calc(var(--app-height)-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-cc-border bg-cc-bg shadow-2xl sm:h-[calc(var(--app-height)-3rem)]"
         }
         onClick={(event) => event.stopPropagation()}
       >

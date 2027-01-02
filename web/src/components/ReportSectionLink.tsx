@@ -136,7 +136,7 @@ function SectionPreviewCard({
   return createHoverPreviewPortal(
     <div
       ref={cardRef}
-      className="fixed z-50 flex max-h-[min(60vh,420px)] w-[min(420px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-cc-border bg-cc-card shadow-xl"
+      className="fixed z-50 flex max-h-[min(var(--app-height)*0.6,420px)] w-[min(420px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-cc-border bg-cc-card shadow-xl"
       style={{ left: anchor.left, top: anchor.bottom + 4 }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}

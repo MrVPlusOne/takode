@@ -141,7 +141,7 @@ function ReportOutlineControls({ outline }: { outline: ReportOutline }) {
           {...menu}
           onClose={close}
           // Long reports have many sections: the menu scrolls instead of running off the screen.
-          widthClassName="w-fit min-w-[200px] max-h-[min(60vh,28rem)] overflow-y-auto!"
+          widthClassName="w-fit min-w-[200px] max-h-[min(var(--app-height)*0.6,28rem)] overflow-y-auto!"
           items={outline.sections.map((section) => ({
             label: section,
             testId: "report-card-section",

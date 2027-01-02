@@ -127,7 +127,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.updating) {
       return (
-        <div className="h-[100dvh] flex items-center justify-center bg-cc-bg text-cc-fg px-4">
+        <div className="h-app-100 flex items-center justify-center bg-cc-bg text-cc-fg px-4">
           <p className="text-sm text-cc-muted" data-testid="app-update-reloading">
             Takode was updated. Loading the new version…
           </p>
@@ -144,7 +144,7 @@ export class AppErrorBoundary extends Component<Props, State> {
         : errorMessage;
 
       return (
-        <div className="h-[100dvh] flex items-center justify-center bg-cc-bg text-cc-fg px-4">
+        <div className="h-app-100 flex items-center justify-center bg-cc-bg text-cc-fg px-4">
           <div className="max-w-lg w-full rounded-xl border border-cc-border bg-cc-card p-5 shadow-sm">
             <h1 className="text-base font-semibold">A runtime error occurred</h1>
             <p className="text-sm text-cc-muted mt-2">{friendlyMessage}</p>

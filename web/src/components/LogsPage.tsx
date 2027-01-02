@@ -202,7 +202,7 @@ export function LogsPage() {
   }, [entries, followPaused]);
 
   return (
-    <div className="h-[100dvh] bg-cc-bg text-cc-fg font-sans-ui antialiased overflow-hidden">
+    <div className="h-app-100 bg-cc-bg text-cc-fg font-sans-ui antialiased overflow-hidden">
       <div className="max-w-6xl mx-auto h-full px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-4">
         <div className="flex items-start justify-between gap-4">
           <div>

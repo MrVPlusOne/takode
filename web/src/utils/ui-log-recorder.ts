@@ -1,4 +1,4 @@
-import { roomMade } from "./app-viewport.js";
+import { reportedHeights, roomMade } from "./app-viewport.js";
 import { deviceKindOf } from "./device-kind.js";
 import { useEffect, useSyncExternalStore } from "react";
 import {
@@ -790,7 +790,9 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
   }
   const viewport = win.visualViewport;
   const room = roomMade();
-  const keyboard = viewport ? Math.round(win.innerHeight - viewport.height - viewport.offsetTop) : 0;
+  // What iOS says, also when Takode corrects it: that is what explains a broken screen.
+  const { page, visible } = reportedHeights(win);
+  const keyboard = viewport ? Math.round(page - visible - viewport.offsetTop) : 0;
   const build = getBuildCompatibilitySnapshot().frontendBuildId?.toLowerCase();
   const standalone =
     (win.matchMedia?.("(display-mode: standalone)").matches ?? false) ||
@@ -801,7 +803,7 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
     device: deviceKindOf(win),
     ...(input ? { input } : {}),
     vw: Math.round(win.innerWidth),
-    vh: Math.round(win.innerHeight),
+    vh: Math.round(page),
     dpr: Math.round((win.devicePixelRatio || 1) * 100) / 100,
     theme: useStore.getState().darkMode ? "dark" : "light",
     app: standalone ? "standalone" : "tab",
@@ -809,8 +811,8 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
     ...browserOf(win.navigator.userAgent),
     ...(Object.keys(panes).length ? { panes } : {}),
     ...(keyboard > 80 ? { keyboard } : {}),
-    ...(viewport && Math.abs(viewport.height - win.innerHeight) >= 1
-      ? { visible: [Math.round(viewport.height), Math.round(viewport.offsetTop)] as [number, number] }
+    ...(viewport && Math.abs(visible - page) >= 1
+      ? { visible: [Math.round(visible), Math.round(viewport.offsetTop)] as [number, number] }
       : {}),
     ...(room === null ? {} : { room }),
   };

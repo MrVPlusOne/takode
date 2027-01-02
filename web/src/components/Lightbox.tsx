@@ -102,7 +102,7 @@ export function Lightbox({ src, alt = "Full-size image", onClose, download: file
         alt={alt}
         className="absolute inset-0 flex items-center justify-center"
         imageClassName={`${
-          docked ? "max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)]" : "max-w-[90vw] max-h-[90vh]"
+          docked ? "max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)]" : "max-w-[90vw] max-h-app-90"
         } object-contain rounded-lg shadow-2xl select-none`}
         imageTestId="lightbox-image"
       />

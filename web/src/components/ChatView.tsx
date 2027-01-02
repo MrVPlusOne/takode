@@ -1216,7 +1216,7 @@ export function ChatView({
               (permsCollapsed ? (
                 <PermissionsCollapsedChip permissions={otherPerms} onExpand={() => setPermsCollapsed(false)} />
               ) : (
-                <div className="shrink-0 max-h-[60dvh] overflow-y-auto border-t border-cc-border bg-cc-card">
+                <div className="shrink-0 max-h-app-60 overflow-y-auto border-t border-cc-border bg-cc-card">
                   <div
                     data-testid="chat-minimize-approvals"
                     onClick={() => setPermsCollapsed(true)}

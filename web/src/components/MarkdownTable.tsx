@@ -88,7 +88,7 @@ function MarkdownTableDialog({ children, onClose }: { children: ReactNode; onClo
         role="dialog"
         aria-modal="true"
         aria-label="Expanded table view"
-        className="h-[calc(100vh-2rem)] w-[calc(100vw-1.5rem)] max-w-none rounded-2xl border border-cc-border bg-cc-bg shadow-2xl overflow-hidden flex flex-col sm:h-[calc(100vh-3rem)] sm:w-[calc(100vw-3rem)]"
+        className="h-[calc(var(--app-height)-2rem)] w-[calc(100vw-1.5rem)] max-w-none rounded-2xl border border-cc-border bg-cc-bg shadow-2xl overflow-hidden flex flex-col sm:h-[calc(var(--app-height)-3rem)] sm:w-[calc(100vw-3rem)]"
         onClick={(e) => e.stopPropagation()}
         data-testid="markdown-table-dialog"
       >

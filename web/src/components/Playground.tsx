@@ -41,7 +41,7 @@ export function Playground() {
   const navGroups = useMemo(() => PLAYGROUND_NAV_GROUPS, []);
 
   return (
-    <div className="h-screen overflow-y-auto bg-cc-bg text-cc-fg font-sans-ui">
+    <div className="h-app-100 overflow-y-auto bg-cc-bg text-cc-fg font-sans-ui">
       <header className="sticky top-0 z-50 bg-cc-sidebar border-b border-cc-border">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div>

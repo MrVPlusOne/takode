@@ -127,7 +127,7 @@ function ReadAloudRecordDialog({ id, onClose }: { id: string; onClose: () => voi
       <div
         role="dialog"
         aria-label="Read Aloud Detail"
-        className="flex h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[1100px] flex-col rounded-xl border border-cc-border bg-cc-bg shadow-2xl sm:h-[calc(100dvh-48px)] sm:w-[calc(100vw-48px)]"
+        className="flex h-[calc(var(--app-height)-24px)] w-[calc(100vw-24px)] max-w-[1100px] flex-col rounded-xl border border-cc-border bg-cc-bg shadow-2xl sm:h-[calc(var(--app-height)-48px)] sm:w-[calc(100vw-48px)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-cc-border px-4 py-3">

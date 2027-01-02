@@ -659,7 +659,7 @@ export function SettingsSectionNav({
   const visibleSections = SETTINGS_SECTIONS.filter((section) => results.visibleSectionIds.has(section.id));
 
   return (
-    <nav className="hidden lg:block sticky top-24 self-start max-h-[calc(100dvh-7rem)] overflow-y-auto pr-2">
+    <nav className="hidden lg:block sticky top-24 self-start max-h-[calc(var(--app-height)-7rem)] overflow-y-auto pr-2">
       <div className="space-y-1 border-l border-cc-border pl-2">
         {visibleSections.map((section) => {
           const active = section.id === activeSectionId;

@@ -107,7 +107,7 @@ export function RecordingMicrophonePicker({
             role="menu"
             aria-label="Microphones"
             data-context-menu="true"
-            className="fixed z-[1300] w-max min-w-44 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg"
+            className="fixed z-[1300] w-max min-w-44 max-w-[calc(100vw-1rem)] max-h-[calc(var(--app-height)-1rem)] overflow-y-auto rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg"
             style={{ left: menu.x, top: menu.y }}
             onKeyDown={(event) => {
               const keys = ["ArrowDown", "ArrowUp", "Home", "End"];

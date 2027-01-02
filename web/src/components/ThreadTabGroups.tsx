@@ -431,11 +431,11 @@ export function ThreadGroupBar({
               data-testid="thread-tab-group-backdrop"
             />
             <div
-              className="absolute inset-x-0 top-full z-50 mt-1 max-h-[60dvh] overflow-y-auto rounded-xl border border-cc-border bg-cc-card py-1 shadow-xl"
+              className="absolute inset-x-0 top-full z-50 mt-1 max-h-app-60 overflow-y-auto rounded-xl border border-cc-border bg-cc-card py-1 shadow-xl"
               ref={listRef}
               style={{
                 ...(listLeft === null ? {} : { left: listLeft, right: "auto", width: WIDE_LIST_WIDTH_PX }),
-                ...(listMaxHeight === null ? {} : { maxHeight: `min(60dvh, ${listMaxHeight}px)` }),
+                ...(listMaxHeight === null ? {} : { maxHeight: `min(var(--app-height)*0.6, ${listMaxHeight}px)` }),
               }}
               role="menu"
               data-testid="thread-tab-group-list"

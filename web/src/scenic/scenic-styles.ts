@@ -7,6 +7,7 @@
  */
 import type { ScenicBackground } from "../../shared/scenic-background.js";
 import { useStore } from "../store.js";
+import { reportedHeights } from "../utils/app-viewport.js";
 
 export type ScenicStyle = Exclude<ScenicBackground, "off">;
 
@@ -80,7 +81,8 @@ export function applyScenicClass(background: ScenicBackground): void {
  * picture, and resizing the panels never swaps it.
  */
 export function windowIsTall(): boolean {
-  return window.innerHeight > window.innerWidth * 1.15;
+  // Not the height above a keyboard: typing must not swap the painting.
+  return reportedHeights().page > window.innerWidth * 1.15;
 }
 
 /** Whether effects may move: never with reduced motion. */

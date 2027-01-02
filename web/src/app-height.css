@@ -1,0 +1,17 @@
+/*
+ * The height the app really has. Heights that are a share of the screen use this, never `vh` or `dvh`:
+ * on an iPhone that was turned those miss the keyboard, and utils/app-viewport.ts sets it instead.
+ * `max-h-app-60` is at most 60% of it; inside calc() and min(), use the variable.
+ */
+:root {
+  --app-height: 100dvh;
+}
+@utility h-app-* {
+  height: calc(var(--app-height) * --value(integer) / 100);
+}
+@utility min-h-app-* {
+  min-height: calc(var(--app-height) * --value(integer) / 100);
+}
+@utility max-h-app-* {
+  max-height: calc(var(--app-height) * --value(integer) / 100);
+}

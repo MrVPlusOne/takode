@@ -31,7 +31,7 @@ export function MediaWindow({ target }: { target: MediaWindowTarget }) {
     };
   }, [path, isRelative, sessionId]);
   return (
-    <div className="h-[100dvh] bg-black font-sans-ui antialiased" data-testid="media-window">
+    <div className="h-app-100 bg-black font-sans-ui antialiased" data-testid="media-window">
       {file && "error" in file && (
         <p className="p-4 text-sm text-white" role="alert">
           Cannot open this: {file.error}

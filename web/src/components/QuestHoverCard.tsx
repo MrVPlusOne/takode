@@ -56,7 +56,7 @@ export function QuestHoverCard({
       onMouseLeave={onMouseLeave}
       data-testid="quest-hover-card"
     >
-      <div className="max-h-[min(32rem,calc(100vh-1rem))] overflow-y-auto rounded-xl border border-cc-border bg-cc-card px-3 py-2.5 shadow-xl">
+      <div className="max-h-[min(32rem,calc(var(--app-height)-1rem))] overflow-y-auto rounded-xl border border-cc-border bg-cc-card px-3 py-2.5 shadow-xl">
         <QuestPreviewCardContent
           quest={quest}
           headerAction={

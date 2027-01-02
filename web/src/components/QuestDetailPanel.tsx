@@ -978,7 +978,7 @@ export function QuestDetailPanel() {
         className={
           docked
             ? "min-h-0 min-w-0 flex-1 bg-cc-card flex flex-col overflow-hidden"
-            : "w-[min(920px,100%)] min-w-0 max-w-full max-h-[88dvh] bg-cc-card border border-cc-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
+            : "w-[min(920px,100%)] min-w-0 max-w-full max-h-app-88 bg-cc-card border border-cc-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
         }
         role="dialog"
         aria-modal={docked ? undefined : "true"}

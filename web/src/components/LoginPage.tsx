@@ -37,7 +37,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-cc-bg px-6 font-sans-ui text-cc-fg antialiased">
+    <div className="flex min-h-app-100 items-center justify-center bg-cc-bg px-6 font-sans-ui text-cc-fg antialiased">
       <form onSubmit={onSubmit} className="w-full max-w-xs space-y-4" aria-label="Log in to Takode">
         <div className="flex flex-col items-center gap-3">
           <img src={appLogoSrc(getInitialDarkMode())} alt="" className="h-12 w-12" />

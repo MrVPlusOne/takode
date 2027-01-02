@@ -307,7 +307,7 @@ export function BackgroundPopover({
     <div
       ref={popoverRef}
       style={place}
-      className="fixed z-50 w-80 max-w-[calc(100vw-1.5rem)] max-h-[50vh] flex flex-col rounded-2xl border border-cc-border bg-cc-card/95 shadow-2xl backdrop-blur-xl overflow-hidden"
+      className="fixed z-50 w-80 max-w-[calc(100vw-1.5rem)] max-h-app-50 flex flex-col rounded-2xl border border-cc-border bg-cc-card/95 shadow-2xl backdrop-blur-xl overflow-hidden"
       role="dialog"
       aria-label={heading}
     >

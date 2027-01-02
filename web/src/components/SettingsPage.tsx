@@ -737,7 +737,7 @@ export function SettingsPage({
   return (
     <div
       ref={scrollRef}
-      className={`${embedded ? "h-full" : "h-[100dvh]"} bg-cc-bg text-cc-fg font-sans-ui antialiased overflow-y-auto`}
+      className={`${embedded ? "h-full" : "h-app-100"} bg-cc-bg text-cc-fg font-sans-ui antialiased overflow-y-auto`}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-4">
         <SettingsPageHeader embedded={embedded} onBack={closeSecondaryPage} />
