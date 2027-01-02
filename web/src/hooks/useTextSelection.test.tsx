@@ -206,7 +206,8 @@ describe("useTextSelection", () => {
     // leaving iOS's menu its usual slot just above the selected text.
     selectionState.rect = rectAt(600, 700);
     const menuY = touchSelect();
-    expect(menuY + 100).toBeLessThanOrEqual(600 - 60);
+    // Three finger-sized rows: Comment, Read aloud and Copy.
+    expect(menuY + 142).toBeLessThanOrEqual(600 - 60);
   });
 
   // iOS clears the browser selection on any tap, including a tap on Takode's own
@@ -262,6 +263,42 @@ describe("useTextSelection", () => {
       fireEvent.pointerDown(document.body, { pointerType: "touch" });
       act(() => {
         document.dispatchEvent(new Event("selectionchange"));
+      });
+      expect(screen.getByTestId("selection-active").textContent).toBe("false");
+    } finally {
+      menu.remove();
+    }
+  });
+
+  // A choice such as Read aloud or Copy closes the menu but leaves the text selected. The mouse
+  // button's release, seen before the click, used to look at that selection again and reopen it.
+  it("stays closed after a choice that leaves the text selected", () => {
+    // The next frame comes after the click, as in a browser.
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 16));
+    render(<SelectionHarness />);
+    const textNode = screen.getByTestId("assistant-text").firstChild!;
+    const rect = { left: 40, top: 120, right: 220, bottom: 160, width: 180, height: 40 } as DOMRect;
+    vi.spyOn(window, "getSelection").mockReturnValue(
+      createSelectionMock({ text: "Selected assistant text", anchorNode: textNode, focusNode: textNode, rect })
+        .selection,
+    );
+    const menu = document.createElement("div");
+    menu.dataset.contextMenu = "true";
+    document.body.appendChild(menu);
+
+    try {
+      fireEvent.mouseDown(screen.getByTestId("container"));
+      act(() => {
+        fireEvent.mouseUp(document);
+        vi.advanceTimersByTime(100);
+      });
+      expect(screen.getByTestId("selection-active").textContent).toBe("true");
+
+      fireEvent.pointerDown(menu);
+      act(() => {
+        fireEvent.mouseUp(menu);
+        screen.getByRole("button", { name: "Dismiss" }).click();
+        vi.advanceTimersByTime(100);
       });
       expect(screen.getByTestId("selection-active").textContent).toBe("false");
     } finally {

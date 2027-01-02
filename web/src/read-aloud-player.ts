@@ -32,6 +32,9 @@ export interface ReadAloudPreferences {
   playbackRate: number;
 }
 
+/** The `part` of a read of text the user selected in a message (see PassageReadAloudPlayer). */
+export const READ_ALOUD_PASSAGE = "passage";
+
 export interface ReadAloudState {
   messageId: string;
   sessionId: string;
@@ -495,7 +498,13 @@ function isReadAloudBusy(): boolean {
 /** Ask for a read's audio, to be listened to from piece `startPiece` (the server paces later pieces to that). */
 function openStream(input: ReadAloudInput, startPiece = 0): ReadAloudStream {
   return openReadAloudStream(
-    { ...input, voice: preferences.voice, openAIVoice: preferences.openAIVoice, startPiece },
+    {
+      ...input,
+      passage: input.part === READ_ALOUD_PASSAGE,
+      voice: preferences.voice,
+      openAIVoice: preferences.openAIVoice,
+      startPiece,
+    },
     currentRead!.signal,
   );
 }

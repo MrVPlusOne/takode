@@ -9,7 +9,13 @@ import { SlideView, useElementWidth } from "./SlideDeck.js";
 import { MarkdownContent } from "../MarkdownContent.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { useStore } from "../../store.js";
-import { goToPlayedSlide, stopReadAloud, useReadAloudState } from "../../read-aloud-player.js";
+import {
+  READ_ALOUD_PASSAGE,
+  goToPlayedSlide,
+  previewReadAloudState,
+  stopReadAloud,
+  useReadAloudState,
+} from "../../read-aloud-player.js";
 
 // A deck as an agent writes it: front matter, a title slide, and slides with ## headings.
 const DECK = [
@@ -296,6 +302,18 @@ describe("speaker notes, comments and Play", () => {
       slide: { number: 2, title: "What goes into a key", whole: true },
     });
     useStore.getState().setAnnotationEditor(null);
+  });
+
+  it("leaves the deck's Play button alone while text selected on a slide is read", () => {
+    // Both reads belong to the same message; the passage has its own player, which shows its state.
+    setBoxWidth(1200);
+    renderDeckReport(DECK_WITH_NOTES);
+    const read = { messageId: makeMarkdownReportFixture().id, sessionId: "s1", part: READ_ALOUD_PASSAGE };
+    act(() => previewReadAloudState({ ...read, status: "preparing" }));
+    expect(screen.getByTestId("narration-button")).not.toHaveAttribute("aria-busy");
+    act(() => previewReadAloudState({ ...read, status: "error", error: "No key" }));
+    expect(screen.getAllByText("No key")).toHaveLength(1);
+    act(() => previewReadAloudState(null));
   });
 
   it("Play reads each slide's notes right in the card, the deck follows the reading, and full screen keeps it going", () => {

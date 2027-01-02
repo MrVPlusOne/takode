@@ -56,7 +56,7 @@ import { isTouchDevice } from "../utils/mobile.js";
 import { sendToSession } from "../ws.js";
 import { canAutoCollapseReadyThread, useCollapsePolicy } from "../hooks/use-collapse-policy.js";
 import { useLatestTurnFinalFold } from "./turn-final-fold.js";
-import { useTextSelection } from "../hooks/useTextSelection.js";
+import { LEADER_MENU_ROWS, useTextSelection } from "../hooks/useTextSelection.js";
 import { SelectionContextMenu } from "./SelectionContextMenu.js";
 import { getHistoryWindowTurnCount } from "../../shared/history-window.js";
 import { buildFeedWindowModel } from "../utils/feed-render-model.js";
@@ -278,7 +278,7 @@ export function MessageFeed({
   const shouldBottomAlignNextUserMessage = useStore((s) => s.bottomAlignNextUserMessage.has(sessionId));
   const pawCounter = useRef<import("./PawTrail.js").PawCounterState>({ next: 0, cache: new Map() });
   const containerRef = useRef<HTMLDivElement>(null);
-  const textSelection = useTextSelection(containerRef);
+  const textSelection = useTextSelection(containerRef, undefined, isLeaderSession ? LEADER_MENU_ROWS : undefined);
   const contentRootRef = useRef<HTMLDivElement>(null);
   const feedEndScrollSlackRef = useRef(feedEndScrollSlack);
   feedEndScrollSlackRef.current = feedEndScrollSlack;

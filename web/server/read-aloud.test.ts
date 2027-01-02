@@ -265,6 +265,21 @@ describe("runReadAloud", () => {
     );
   });
 
+  it("says a selected passage is one in the message sent, not in the system prompt", async () => {
+    // The system prompt is part of what saved audio is found by, so it must stay the same for both.
+    const { fetchMock } = mockOpenAI("Spoken passage.");
+    const result = await runReadAloud(
+      { messageText: "and then the tents", conversationContext: "", passage: true },
+      config,
+      ENDPOINT,
+    );
+    expect(result.trace.rewriteUserPrompt).toMatch(
+      /^<SELECTED_PASSAGE>\n[^]+\n<\/SELECTED_PASSAGE>\n\n<MESSAGE>\nand then the tents\n<\/MESSAGE>$/,
+    );
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(body.messages[0].content).toBe(OPENAI_READ_ALOUD_SETTINGS.rewriteSystemPrompt);
+  });
+
   it("starts speaking the first piece while the rewrite is still streaming", async () => {
     // Five distinct sentences: a short first one (the first piece is about 200 characters), then
     // four of about 250: one in the 400-character second piece, two to each later 600-character one.

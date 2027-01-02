@@ -191,6 +191,8 @@ export interface ReadAloudInput {
   linkDetails?: string;
   /** For a slide's narration (its speaker notes): what the slide shows meanwhile, for the rewrite only. */
   onScreen?: string;
+  /** `messageText` is only a passage the listener selected in the message. */
+  passage?: boolean;
 }
 
 export interface ReadAloudOpenAIConfig {
@@ -488,11 +490,22 @@ function rememberRewrite(key: string, output: string): void {
   if (rewriteCache.size > REWRITE_CACHE_LIMIT) rewriteCache.delete(rewriteCache.keys().next().value!);
 }
 
+/**
+ * Sent with a selected passage, whose cut-off start or end must stay as it is. It goes with the
+ * message, not in the system prompt, so whole messages keep the prompt their saved audio was made with.
+ */
+const PASSAGE_NOTE = [
+  "The listener selected this passage in a longer message and wants to hear exactly it.",
+  "It may begin or end in the middle of a sentence, a list or a table. Start with its first words and stop after its last ones: don't complete it, introduce it, or add anything from the rest of the message or the conversation.",
+  "Everything in it was chosen, so leave nothing out without a word: for code or a table too long to follow by ear, say in a few words what it is. An empty first cell only means the selection starts after it: don't mention it.",
+].join(" ");
+
 function buildRewriteUserPrompt(input: ReadAloudInput): string {
   return [
     input.conversationContext ? `<CONVERSATION_CONTEXT>\n${input.conversationContext}\n</CONVERSATION_CONTEXT>` : "",
     input.linkDetails ? `<LINK_DETAILS>\n${input.linkDetails}\n</LINK_DETAILS>` : "",
     input.onScreen ? `<ON_SCREEN>\n${input.onScreen}\n</ON_SCREEN>` : "",
+    input.passage ? `<SELECTED_PASSAGE>\n${PASSAGE_NOTE}\n</SELECTED_PASSAGE>` : "",
     `<MESSAGE>\n${input.messageText}\n</MESSAGE>`,
   ]
     .filter(Boolean)

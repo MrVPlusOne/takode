@@ -28,6 +28,8 @@ export interface ReadAloudRecord {
   linkDetails?: string;
   /** For a slide's narration: what the slide shows, given to the rewrite. */
   onScreen?: string;
+  /** Set when `messageText` is only a passage the listener selected. */
+  passage?: boolean;
   trace: ReadAloudTrace;
   error: string | null;
   audioBytes: number;

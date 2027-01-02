@@ -194,6 +194,21 @@ describe("POST /sessions/:id/read-aloud", () => {
     );
   });
 
+  it("tells the rewrite that a passage is only a selected part, and keeps that on replays", async () => {
+    // A passage can hold a whole message's text, so the same text read both ways must not share audio.
+    const { post, run, records } = makeApp();
+    const text = "and then the tents.";
+    await frames(await post("/sessions/s1/read-aloud", { messageId: "a1", text }));
+    const passage = await post("/sessions/s1/read-aloud", { messageId: "a1", text, passage: true });
+    expect((await frames(passage)).at(-1)).toMatchObject({ type: "done", cached: false });
+    const inputs = () => run.mock.calls.map((call) => (call as unknown as [{ passage?: boolean }])[0].passage);
+    expect(inputs()).toEqual([undefined, true]);
+    const saved = await Promise.all((await waitForRecords(records, 2)).map(({ id }) => records.get(id)));
+    const record = saved.find((candidate) => candidate?.passage)!;
+    expect((await post(`/read-aloud/records/${record.id}/replay`, {})).status).toBe(200);
+    expect(inputs()).toEqual([undefined, true, true]);
+  });
+
   it("sends each piece as soon as it is ready, before the read is done", async () => {
     // Playback starts with the first piece, so it must not wait for the rest.
     let release!: () => void;

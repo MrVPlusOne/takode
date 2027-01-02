@@ -174,10 +174,14 @@ function findOwnedChatSelectionRange(sourceRange: Range, message: HTMLElement): 
   return ownedRange;
 }
 
-/** The menu's two rows: compact with a mouse, finger-sized on touch screens. */
 const MENU_WIDTH = 180;
-const MOUSE_MENU_HEIGHT = 68;
-const TOUCH_MENU_HEIGHT = 100;
+/** The menu's rows are compact with a mouse and finger-sized on touch screens. */
+const MOUSE_ROW_HEIGHT = 29;
+const TOUCH_ROW_HEIGHT = 44;
+const MENU_PADDING = 10;
+/** The chat menu's rows: Comment, Read aloud and Copy; a leader's also has Ask in new thread. */
+const CHAT_MENU_ROWS = 3;
+export const LEADER_MENU_ROWS = CHAT_MENU_ROWS + 1;
 /** Room below a touch selection for its end handle. */
 const TOUCH_HANDLE_CLEARANCE = 28;
 /** Room above a touch selection for iOS's own edit menu (Copy, Look Up, Translate). */
@@ -190,8 +194,8 @@ const NATIVE_EDIT_MENU_CLEARANCE = 64;
  * menu goes below the selection, past its end handle, and only above iOS's menu
  * when there is no room below.
  */
-function computeMenuPosition(rect: DOMRect, touch: boolean): { x: number; y: number } {
-  const height = touch ? TOUCH_MENU_HEIGHT : MOUSE_MENU_HEIGHT;
+function computeMenuPosition(rect: DOMRect, touch: boolean, rows: number): { x: number; y: number } {
+  const height = MENU_PADDING + rows * (touch ? TOUCH_ROW_HEIGHT : MOUSE_ROW_HEIGHT);
   const viewport = window.visualViewport;
   const left = viewport?.offsetLeft ?? 0;
   const top = viewport?.offsetTop ?? 0;
@@ -224,7 +228,8 @@ export const resolveChatSelectionScope: SelectionScopeResolver = (selection, ran
 
 /**
  * Detects text selection inside the given container that `resolveScope` accepts, by default text
- * within a single assistant message's content.
+ * within a single assistant message's content. `menuRows` is how many rows the menu has, which
+ * decides where it fits beside the selection.
  *
  * Returns selection state with position data for rendering a floating context menu.
  * On touch devices, delays evaluation to let the native selection UI finalize.
@@ -232,10 +237,13 @@ export const resolveChatSelectionScope: SelectionScopeResolver = (selection, ran
 export function useTextSelection(
   containerRef: RefObject<HTMLElement | null>,
   resolveScope: SelectionScopeResolver = resolveChatSelectionScope,
+  menuRows: number = CHAT_MENU_ROWS,
 ): TextSelectionState {
   const [state, setState] = useState<Omit<TextSelectionState, "clear" | "dismiss">>(EMPTY_STATE);
   const resolveScopeRef = useRef(resolveScope);
   resolveScopeRef.current = resolveScope;
+  const menuRowsRef = useRef(menuRows);
+  menuRowsRef.current = menuRows;
   const rafRef = useRef<number>(0);
   const touchDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Track whether we should suppress the next selectionchange (after programmatic clear)
@@ -342,7 +350,7 @@ export function useTextSelection(
         isActive: true,
         plainText,
         range,
-        position: computeMenuPosition(rect, isTouchInteractionRef.current),
+        position: computeMenuPosition(rect, isTouchInteractionRef.current, menuRowsRef.current),
       };
 
       setState(nextState);
@@ -361,7 +369,8 @@ export function useTextSelection(
 
     function handleMouseUp() {
       mouseDownRef.current = false;
-      scheduleEvaluation();
+      // Looking again after a press on the menu would bring back the menu its choice just closed.
+      if (!pressInMenuRef.current) scheduleEvaluation();
     }
 
     // ─── Touch handlers (iOS / mobile) ───────────────────────────────
@@ -372,6 +381,7 @@ export function useTextSelection(
 
     function handleTouchEnd() {
       touchActiveRef.current = false;
+      if (pressInMenuRef.current) return;
       // Delay evaluation to let iOS finalize the selection via native handles.
       // Without this, getSelection() may return stale or incomplete results.
       if (touchDelayRef.current) clearTimeout(touchDelayRef.current);

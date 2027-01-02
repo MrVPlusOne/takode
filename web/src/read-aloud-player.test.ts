@@ -523,6 +523,16 @@ describe("read-aloud player", () => {
     expect(srcAtPlay).toHaveLength(plays);
   });
 
+  it("tells the server when the text is only a selected passage", async () => {
+    // Other parts, such as a draft card, are whole in themselves and are read as messages are.
+    const { fetchMock, respond } = deferredFetch();
+    act(() => player.startReadAloud({ ...input, part: player.READ_ALOUD_PASSAGE }));
+    await respond(mp3());
+    act(() => player.startReadAloud({ ...input, part: "draft:Update" }));
+    const reads = fetchMock.mock.calls.filter(([url]) => url.endsWith("/read-aloud"));
+    expect(reads.map(([, init]) => JSON.parse(String(init.body)).passage)).toEqual([true, undefined]);
+  });
+
   it("reading another message replaces the current one", async () => {
     const { respond } = deferredFetch();
     const first = renderHook(() => player.useReadAloudState("m1"));

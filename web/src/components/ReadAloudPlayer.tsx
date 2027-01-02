@@ -1,5 +1,6 @@
 import { createContext, useEffect } from "react";
 import {
+  READ_ALOUD_PASSAGE,
   READ_ALOUD_PLAYBACK_RATES,
   currentReadAloudVoice,
   refreshReadAloudVoices,
@@ -31,7 +32,7 @@ import {
 export function ReadAloudPlayer({ messageId }: { messageId: string }) {
   const read = useCurrentReadAloud();
   // A failed read shows its error beside the button that started it instead.
-  if (!read || read.status === "error" || read.messageId !== messageId) return null;
+  if (!read || read.status === "error" || read.messageId !== messageId || read.part === READ_ALOUD_PASSAGE) return null;
   return (
     <div
       className="mb-2 rounded-xl border border-cc-border bg-cc-card px-3 py-2"
@@ -40,6 +41,43 @@ export function ReadAloudPlayer({ messageId }: { messageId: string }) {
     >
       <ReadAloudPlayerHeader read={read} />
       <ReadAloudControls read={read} />
+    </div>
+  );
+}
+
+/**
+ * The player for text the user selected in a message. Goes at the end of whatever holds the text
+ * and stays at the bottom of the view while the text goes on below: the top of a long message may
+ * be far away, and a player inserted there would push what the user is reading down. It also shows
+ * why the read failed, since the menu that started it is gone by then. `className` sets how far
+ * above the bottom it stays.
+ */
+export function PassageReadAloudPlayer({
+  messageId,
+  className = "bottom-3 mx-auto",
+}: {
+  messageId: string;
+  className?: string;
+}) {
+  const read = useReadAloudState(messageId);
+  if (read?.part !== READ_ALOUD_PASSAGE) return null;
+  return (
+    <div
+      className={`sticky z-20 mt-3 w-full max-w-xl shrink-0 rounded-xl border border-cc-border bg-cc-card px-3 py-2 shadow-lg ${className}`}
+      data-testid="read-aloud-passage-player"
+      data-read-aloud-player
+    >
+      {read.status === "error" ? (
+        <div className="flex items-start gap-2 text-xs text-cc-error" role="alert">
+          <span className="min-w-0 flex-1 py-1.5">{read.error}</span>
+          <CloseButton label="Dismiss" />
+        </div>
+      ) : (
+        <>
+          <ReadAloudPlayerHeader read={read} />
+          <ReadAloudControls read={read} />
+        </>
+      )}
     </div>
   );
 }
@@ -216,12 +254,12 @@ function SkipButton({ direction, disabled }: { direction: -1 | 1; disabled: bool
   );
 }
 
-function CloseButton() {
+function CloseButton({ label = "Stop reading aloud" }: { label?: string }) {
   return (
     <button
       type="button"
       onClick={stopReadAloud}
-      aria-label="Stop reading aloud"
+      aria-label={label}
       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-cc-muted hover:bg-cc-hover hover:text-cc-fg"
     >
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5">
@@ -241,7 +279,8 @@ function SpeakerIcon({ className = "text-cc-primary" }: { className?: string }) 
 }
 
 function statusText(read: ReadAloudState): string {
-  return read.status === "preparing" ? "Preparing audio…" : "Reading aloud";
+  if (read.status === "preparing") return "Preparing audio…";
+  return read.part === READ_ALOUD_PASSAGE ? "Reading the selected text" : "Reading aloud";
 }
 
 function voiceLabel(voice: string): string {

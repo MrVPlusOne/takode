@@ -10,6 +10,8 @@ import { useLeaderNavigation } from "../utils/top-bar-slots.js";
 import { startNewSideChat } from "../utils/side-column.js";
 import { useComposerTarget } from "./composer-target.js";
 import type { AnnotationEditorState } from "../types.js";
+import { READ_ALOUD_PASSAGE, startReadAloud } from "../read-aloud-player.js";
+import { readAloudPassageText } from "../read-aloud-text.js";
 
 interface SelectionContextMenuProps {
   selection: TextSelectionState;
@@ -36,7 +38,7 @@ export function formatSelectedTextAsBlockquote(text: string): string | null {
 
 /**
  * Floating context menu shown when the user selects text in an assistant message.
- * Offers a comment attachment editor and a "Copy" submenu
+ * Offers a comment attachment editor, reading the selected text aloud, and a "Copy" submenu
  * with four formats: rich text, for Slack, Markdown and plain text.
  */
 export function SelectionContextMenu({
@@ -122,10 +124,25 @@ export function SelectionContextMenu({
     onClose();
   }, [selection, sessionId, onClose]);
 
+  const source = useMemo(() => captureAnnotationSource(selection.range), [selection.range]);
+  // The message, or the Library artifact, whose player shows the read.
+  const readAloudId = source.sourceMessageId ?? source.artifact?.id;
+  const handleReadAloud = useCallback(() => {
+    if (!selection.range || !readAloudId) return;
+    startReadAloud({
+      sessionId,
+      messageId: readAloudId,
+      text: readAloudPassageText(selection.range) || selection.plainText,
+      part: READ_ALOUD_PASSAGE,
+    });
+    onClose();
+  }, [selection, sessionId, readAloudId, onClose]);
+
   const items = useMemo<ContextMenuItem[]>(
     () => [
       { label: "Comment", onClick: handleComment },
       ...(canStartThread ? [{ label: "Ask in new thread", onClick: handleAskInSideChat }] : []),
+      ...(readAloudId ? [{ label: "Read aloud", onClick: handleReadAloud, testId: "selection-read-aloud" }] : []),
       {
         label: "Copy",
         onClick: () => {},
@@ -139,8 +156,10 @@ export function SelectionContextMenu({
     ],
     [
       canStartThread,
+      readAloudId,
       handleAskInSideChat,
       handleComment,
+      handleReadAloud,
       handleCopyRichText,
       handleCopyForSlack,
       handleCopyMarkdown,

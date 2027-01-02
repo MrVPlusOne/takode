@@ -73,7 +73,7 @@ import {
   type ImagePreviewItem,
 } from "./image-preview-utils.js";
 import { AssistantMessageMenu, UserMessageMenu } from "./MessageActionMenus.js";
-import { ReadAloudMessageContext, ReadAloudPlayer } from "./ReadAloudPlayer.js";
+import { PassageReadAloudPlayer, ReadAloudMessageContext, ReadAloudPlayer } from "./ReadAloudPlayer.js";
 import { MessageSentAtContext } from "./inline-local-images.js";
 import { TurnLine } from "./TurnLine.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
@@ -169,6 +169,9 @@ export const MessageBubble = memo(function MessageBubble({
       <>
         <YourTurnAtResult sessionId={sessionId} messageId={message.id} />
         <MarkdownReport message={message} feedSessionId={sessionId} readOnly={interactionMode === "read-only"} />
+        {interactionMode !== "read-only" && (
+          <PassageReadAloudPlayer messageId={message.id} className={FEED_PLAYER_BOTTOM} />
+        )}
       </>
     );
   }
@@ -391,25 +394,33 @@ export const MessageBubble = memo(function MessageBubble({
 
   // Assistant message
   return (
-    <AssistantMessage
-      message={message}
-      sessionId={sessionId}
-      showTimestamp={showTimestamp}
-      searchHighlight={searchHighlight}
-      currentThreadKey={currentThreadKey}
-      onSelectThread={onSelectThread}
-      readOnly={interactionMode === "read-only"}
-      isCodexSession={isCodexSession}
-      toolResultOverrides={toolResultOverrides}
-      toolResultScope={toolResultScope}
-      questLinkSurface={questLinkSurface}
-    />
+    <>
+      <AssistantMessage
+        message={message}
+        sessionId={sessionId}
+        showTimestamp={showTimestamp}
+        searchHighlight={searchHighlight}
+        currentThreadKey={currentThreadKey}
+        onSelectThread={onSelectThread}
+        readOnly={interactionMode === "read-only"}
+        isCodexSession={isCodexSession}
+        toolResultOverrides={toolResultOverrides}
+        toolResultScope={toolResultScope}
+        questLinkSurface={questLinkSurface}
+      />
+      {interactionMode !== "read-only" && (
+        <PassageReadAloudPlayer messageId={message.id} className={FEED_PLAYER_BOTTOM} />
+      )}
+    </>
   );
 });
 
 /** Auto-collapse content that exceeds a height threshold.
  *  Shows a gradient fade and "Show more" pill when collapsed. */
 const COLLAPSE_THRESHOLD = 300;
+
+/** Keeps the player for selected text above the chips and buttons along the feed's bottom. */
+const FEED_PLAYER_BOTTOM = "bottom-16";
 
 /**
  * A wide feed puts an assistant message's time in the left margin, ending just left of the

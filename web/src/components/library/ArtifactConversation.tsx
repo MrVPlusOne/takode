@@ -17,6 +17,7 @@ import { Composer } from "../Composer.js";
 import { ContextMenu, useMenuButton } from "../ContextMenu.js";
 import { ComposerFeedLayout } from "../ComposerFeedLayout.js";
 import { ComposerTargetContext } from "../composer-target.js";
+import { PassageReadAloudPlayer } from "../ReadAloudPlayer.js";
 import { SelectionContextMenu } from "../SelectionContextMenu.js";
 import { SplitHandle, useSplitWidth } from "../SplitHandle.js";
 import { SideConversation } from "../side-column/SideConversation.js";
@@ -488,6 +489,7 @@ function SelectableArtifact({
       data-message-role="assistant"
     >
       {children}
+      <PassageReadAloudPlayer messageId={artifact.id} />
       <AnnotationSourceMarkers sessionId={sessionId} artifactId={artifact.id} contentRef={root} />
       <SelectionContextMenu
         selection={selection}

@@ -45,6 +45,11 @@ export function htmlFragmentToMarkdown(range: Range): string {
   return processNode(fragment, 0).trim();
 }
 
+/** Convert rendered HTML held in an element into markdown text. */
+export function htmlElementToMarkdown(element: HTMLElement): string {
+  return processNode(element, 0).trim();
+}
+
 /** Convert a selection to plain text while collapsing KaTeX to one source token. */
 export function htmlFragmentToPlainText(range: Range): string {
   const fragment = normalizeMathSelectionRange(range).cloneContents();
@@ -58,7 +63,7 @@ export function htmlFragmentToRichText(range: Range): { html: string; plainText:
   collapseMathForRichText(fragment);
 
   const container = document.createElement("div");
-  container.appendChild(wrapInStructuralAncestors(fragment, normalized.commonAncestorContainer));
+  container.appendChild(wrapInStructuralAncestors(fragment, normalized));
   return {
     html: container.innerHTML,
     plainText: htmlFragmentToPlainText(normalized),
@@ -72,16 +77,37 @@ const STRUCTURAL_ANCESTOR_TAGS = new Set(["OL", "UL", "TABLE", "THEAD", "TBODY",
  * A selection spanning list items or table cells clones only the items, so a pasted copy would lose its
  * numbering or table. Re-wrap them in shallow copies of their list, table or code block, as browsers do.
  */
-function wrapInStructuralAncestors(fragment: DocumentFragment, commonAncestor: Node): Node {
+function wrapInStructuralAncestors(fragment: DocumentFragment, range: Range): Node {
   let wrapped: Node = fragment;
+  const commonAncestor = range.commonAncestorContainer;
+  alignFirstSelectedRow(fragment, range);
   let ancestor = commonAncestor instanceof Element ? commonAncestor : null;
   while (ancestor && STRUCTURAL_ANCESTOR_TAGS.has(ancestor.tagName)) {
     const shell = ancestor.cloneNode(false);
+    if (shell instanceof HTMLOListElement) {
+      // The first selected item keeps its number.
+      const skipped = Array.from(ancestor.children).findIndex((item) => range.intersectsNode(item));
+      if (skipped > 0) shell.start += skipped;
+    }
     shell.appendChild(wrapped);
     wrapped = shell;
     ancestor = ancestor.parentElement;
   }
   return wrapped;
+}
+
+/**
+ * When a selection over several rows starts inside one, that row was cloned without the cells before
+ * the start; empty ones put the rest back under their columns.
+ */
+function alignFirstSelectedRow(fragment: DocumentFragment, range: Range): void {
+  const start = range.startContainer;
+  const cell = (start instanceof Element ? start : start.parentElement)?.closest("td, th");
+  const firstRow = fragment.querySelector("tr");
+  if (!cell || !firstRow) return;
+  for (let skipped = cell.previousElementSibling; skipped; skipped = skipped.previousElementSibling) {
+    firstRow.prepend(skipped.cloneNode(false));
+  }
 }
 
 function closestMathSource(node: Node | null): HTMLElement | null {
@@ -326,7 +352,7 @@ function processChildren(node: Node, depth: number): string {
 
 function processListItems(listNode: Node, listType: "ul" | "ol", depth: number): string {
   const items: string[] = [];
-  let index = 1;
+  let index = listNode instanceof HTMLOListElement ? listNode.start : 1;
   for (const child of Array.from(listNode.childNodes)) {
     if (child instanceof HTMLElement && child.tagName.toLowerCase() === "li") {
       const prefix = listType === "ul" ? "- " : `${index}. `;

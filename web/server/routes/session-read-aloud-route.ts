@@ -56,7 +56,7 @@ export interface SessionReadAloudRouteDeps {
  * (/read-aloud/reads/:readId/listening) or stopped (/stop); see ReadAloudListeners.
  * `startPiece` says where listening starts (a voice change resumes mid-read), so the pieces after it are made as playback needs them.
  * For one slide of a deck being played, the browser also sends `slide`, what the slide shows; the text is then the slide's narration, and the slide replaces the
- * conversation as the rewrite's context. Every read is recorded for the Read Aloud debug panel, whose
+ * conversation as the rewrite's context. `passage: true` says the text is only a passage the listener selected in the message. Every read is recorded for the Read Aloud debug panel, whose
  * /read-aloud/records routes list, show and replay records with other settings. A
  * message read again with the same text and settings plays its recorded audio.
  */
@@ -97,6 +97,7 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
       return c.json({ error: "startPiece must be a non-negative integer" }, 400);
     const slide = readSlide(body.slide);
     if (slide === "invalid") return c.json({ error: "slide.shown must be a string" }, 400);
+    const passage = body.passage === true;
     if (text.length > MAX_MESSAGE_CHARS) return c.json({ error: "This message is too long to read aloud" }, 413);
     const choice = body.voice ?? null;
     if (choice !== null && !isReadAloudVoice(choice)) return c.json({ error: `Unknown voice: ${String(choice)}` }, 400);
@@ -107,7 +108,16 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
 
     const settings = readAloudSettingsFor(resolveReadAloudVoice(choice, openAIVoice, !!config.geminiApiKey));
     const cacheKey = createHash("sha256")
-      .update(JSON.stringify([sessionId, messageId, text, settings, ...(slide ? [slide.shown] : [])]))
+      .update(
+        JSON.stringify([
+          sessionId,
+          messageId,
+          text,
+          settings,
+          ...(slide ? [slide.shown] : []),
+          ...(passage ? ["passage"] : []),
+        ]),
+      )
       .digest("hex");
     const cached = await records.findCached(cacheKey).catch((error) => {
       console.warn(`[read-aloud] Could not look up earlier audio: ${error}`);
@@ -134,7 +144,13 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
       const signal = AbortSignal.any([requestSignal, listener.signal]);
       let sentPieces = 0;
       const result = await run(
-        { messageText: spokenSource, conversationContext, linkDetails, ...(onScreen ? { onScreen } : {}) },
+        {
+          messageText: spokenSource,
+          conversationContext,
+          linkDetails,
+          ...(onScreen ? { onScreen } : {}),
+          ...(passage ? { passage } : {}),
+        },
         { ...config, signal },
         settings,
         {
@@ -155,6 +171,7 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
             conversationContext,
             linkDetails,
             ...(onScreen ? { onScreen } : {}),
+            ...(passage ? { passage } : {}),
             cacheKey,
             trace: result.trace,
             error: result.error,
@@ -251,6 +268,7 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
       conversationContext: source.conversationContext,
       linkDetails: source.linkDetails,
       ...(source.onScreen ? { onScreen: source.onScreen } : {}),
+      ...(source.passage ? { passage: true } : {}),
     };
     const result = await run(input, config, settings);
     const record = await records.create(

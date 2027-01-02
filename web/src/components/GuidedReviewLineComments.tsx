@@ -34,8 +34,10 @@ export function reviewCodeAttributes(stop: number, path: string) {
 export function LineCommentLayer({ target, container }: { target: GuidedReviewTarget; container: HTMLElement | null }) {
   const { sessionId, meta } = target;
   const containerRef = useMemo(() => ({ current: container }), [container]);
-  const selection = useTextSelection(containerRef, (_selection, range, root) =>
-    codeLinesInRange(range, root) ? range.cloneRange() : null,
+  const selection = useTextSelection(
+    containerRef,
+    (_selection, range, root) => (codeLinesInRange(range, root) ? range.cloneRange() : null),
+    1,
   );
   const draft = useGuidedReviewState((state) => state.drafts[meta.reviewId]);
   const editor = useGuidedReviewState((state) => state.lineCommentEditor);

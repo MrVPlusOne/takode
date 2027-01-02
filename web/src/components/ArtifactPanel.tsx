@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "./conversation-portal.js";
-import { useTextSelection } from "../hooks/useTextSelection.js";
+import { LEADER_MENU_ROWS, useTextSelection } from "../hooks/useTextSelection.js";
 import {
   SECONDARY_VIEWER_LAYER_CLASS,
   isTopViewerLayer,
@@ -8,6 +8,8 @@ import {
   useSecondaryViewTarget,
   type SecondaryViewSize,
 } from "../utils/secondary-view.js";
+import { useLeaderNavigation } from "../utils/top-bar-slots.js";
+import { PassageReadAloudPlayer } from "./ReadAloudPlayer.js";
 import { SelectionContextMenu } from "./SelectionContextMenu.js";
 
 /**
@@ -149,10 +151,11 @@ export function SelectableMessage({
   // render after it mounts starts listening.
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const root = useMemo(() => ({ current: node }), [node]);
-  const selection = useTextSelection(root);
+  const selection = useTextSelection(root, undefined, useLeaderNavigation(sessionId) ? LEADER_MENU_ROWS : undefined);
   return (
     <div ref={setNode} className={className} data-message-id={messageId} data-message-role="assistant">
       {children}
+      <PassageReadAloudPlayer messageId={messageId} />
       <SelectionContextMenu selection={selection} sessionId={sessionId} onClose={selection.dismiss} />
     </div>
   );

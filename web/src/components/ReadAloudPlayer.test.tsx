@@ -19,6 +19,7 @@ const player = vi.hoisted(() => ({
 vi.mock("../read-aloud-player.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../read-aloud-player.js")>()),
   useCurrentReadAloud: () => player.state,
+  useReadAloudState: (messageId: string) => (player.state?.messageId === messageId ? player.state : null),
   useReadAloudPlayback: () => player.playback,
   useReadAloudPreferences: () => player.preferences,
   useReadAloudGeminiAvailable: () => player.geminiAvailable,
@@ -31,7 +32,7 @@ vi.mock("../read-aloud-player.js", async (importOriginal) => ({
   setReadAloudVoice: player.setVoice,
 }));
 
-import { ReadAloudPlayer } from "./ReadAloudPlayer.js";
+import { PassageReadAloudPlayer, ReadAloudPlayer } from "./ReadAloudPlayer.js";
 
 describe("ReadAloudPlayer", () => {
   beforeEach(() => {
@@ -48,6 +49,28 @@ describe("ReadAloudPlayer", () => {
     player.state = { messageId: "m1", sessionId: "s1", status: "error", error: "boom" };
     rerender(<ReadAloudPlayer messageId="m1" />);
     expect(screen.queryByTestId("read-aloud-player")).toBeNull();
+  });
+
+  it("plays selected text in the player at the end of its message, which also says why it failed", () => {
+    // The player above a long message would be out of view, and appearing there would move the text.
+    const both = (
+      <>
+        <ReadAloudPlayer messageId="m1" />
+        <PassageReadAloudPlayer messageId="m1" />
+      </>
+    );
+    const { rerender } = render(both);
+    // A read of the whole message keeps the usual player alone.
+    expect(screen.queryByTestId("read-aloud-passage-player")).toBeNull();
+    player.state = { messageId: "m1", sessionId: "s1", status: "ready", part: "passage" };
+    rerender(<div>{both}</div>);
+    expect(screen.queryByTestId("read-aloud-player")).toBeNull();
+    expect(screen.getByTestId("read-aloud-passage-player")).toHaveTextContent("Reading the selected text");
+    player.state = { messageId: "m1", sessionId: "s1", status: "error", error: "No key", part: "passage" };
+    rerender(both);
+    expect(screen.getByRole("alert")).toHaveTextContent("No key");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(player.stop).toHaveBeenCalled();
   });
 
   it("drives seek, skip, pause, speed, voice and close", () => {

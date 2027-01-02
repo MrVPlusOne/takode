@@ -9,6 +9,11 @@ vi.mock("../utils/top-bar-slots.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/top-bar-slots.js")>()),
   useLeaderNavigation: () => topicsOn.value,
 }));
+const startReadAloud = vi.hoisted(() => vi.fn());
+vi.mock("../read-aloud-player.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../read-aloud-player.js")>()),
+  startReadAloud,
+}));
 
 import { useStore } from "../store.js";
 import { newSideChatDraftKey, useSideColumnStore } from "../utils/side-column.js";
@@ -241,5 +246,87 @@ describe("Comment", () => {
       message.remove();
       useStore.getState().setAnnotationEditor(null);
     }
+  });
+});
+
+describe("selection Read aloud", () => {
+  /** Opens the menu on a range inside `message`, which is put on the page, and returns its onClose. */
+  function openMenu(message: HTMLElement, select: (range: Range) => void) {
+    document.body.appendChild(message);
+    const range = document.createRange();
+    select(range);
+    const onClose = vi.fn();
+    render(
+      <SelectionContextMenu
+        sessionId="s1"
+        onClose={onClose}
+        selection={{
+          isActive: true,
+          plainText: range.toString(),
+          range,
+          position: { x: 10, y: 10 },
+          clear: vi.fn(),
+          dismiss: vi.fn(),
+        }}
+      />,
+    );
+    return onClose;
+  }
+
+  function messageHolding(html: string): HTMLElement {
+    const message = document.createElement("div");
+    message.dataset.messageId = "m1";
+    message.innerHTML = html;
+    return message;
+  }
+
+  beforeEach(() => startReadAloud.mockClear());
+  afterEach(() =>
+    document.querySelectorAll("[data-message-id], [data-annotation-artifact]").forEach((e) => e.remove()),
+  );
+
+  it("reads only the selected part of a list, with its numbers", () => {
+    // The selection starts inside item 2. The read must be started by the tap itself: iOS only
+    // lets audio play that a tap asked for.
+    const message = messageHolding("<p>Intro</p><ol><li>Pack tents</li><li>Buy maps</li><li>Call Ann</li></ol>");
+    const items = message.querySelectorAll("li");
+    const onClose = openMenu(message, (range) => {
+      range.setStart(items[1]!.firstChild!, 4);
+      range.setEnd(items[2]!.firstChild!, 8);
+    });
+    fireEvent.click(screen.getByTestId("selection-read-aloud"));
+    expect(startReadAloud).toHaveBeenCalledWith({
+      sessionId: "s1",
+      messageId: "m1",
+      text: "2. maps\n3. Call Ann",
+      part: "passage",
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("keeps selected table rows a table, and leaves out controls, folded details and picture addresses", () => {
+    const message = messageHolding(
+      "<table><tbody><tr><td>Oslo</td><td>3 days</td></tr><tr><td>Bergen</td><td>2 days</td></tr></tbody></table>" +
+        '<button data-copy-exclude="true">Copy table</button>' +
+        "<details><summary>Costs</summary><p>Hidden sums</p></details>" +
+        '<p><img src="/files/map.png" alt="Route map"></p>',
+    );
+    openMenu(message, (range) => range.selectNodeContents(message));
+    fireEvent.click(screen.getByTestId("selection-read-aloud"));
+    const { text } = startReadAloud.mock.calls[0]![0] as { text: string };
+    expect(text).toContain("| Oslo | 3 days |");
+    expect(text).toContain("| Bergen | 2 days |");
+    expect(text).toContain("Costs");
+    expect(text).toContain("Route map");
+    expect(text).not.toMatch(/Copy table|Hidden sums|map\.png/);
+  });
+
+  it("names a Library artifact's read by the artifact, whose page shows the player", () => {
+    const page = document.createElement("div");
+    page.dataset.annotationArtifact = JSON.stringify({ id: "a1", version: 2, title: "Trip plan" });
+    page.innerHTML = "<p>Leave on Monday.</p>";
+    openMenu(page, (range) => range.selectNodeContents(page.firstChild!));
+    fireEvent.click(screen.getByTestId("selection-read-aloud"));
+    expect(startReadAloud).toHaveBeenCalledWith(expect.objectContaining({ messageId: "a1", text: "Leave on Monday." }));
   });
 });

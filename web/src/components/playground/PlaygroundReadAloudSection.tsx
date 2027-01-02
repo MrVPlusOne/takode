@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import type { ChatMessage } from "../../types.js";
-import { previewReadAloudState, type ReadAloudPlayback, type ReadAloudState } from "../../read-aloud-player.js";
+import {
+  READ_ALOUD_PASSAGE,
+  previewReadAloudState,
+  type ReadAloudPlayback,
+  type ReadAloudState,
+} from "../../read-aloud-player.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { MOCK_SESSION_ID } from "./fixtures.js";
 import { Card, Section } from "./shared.js";
@@ -27,6 +32,19 @@ const STATES: Array<{ label: string; state: ReadAloudState | null; playback?: Re
     state: { ...READ, status: "error", error: "Read aloud failed. OpenAI /audio/speech failed with 429" },
   },
 ];
+
+const PASSAGE: ChatMessage = {
+  id: "playground-read-aloud-passage",
+  role: "assistant",
+  content: Array.from(
+    { length: 8 },
+    (_, index) =>
+      `**Day ${index + 1}.** We leave after breakfast, walk along the ridge and reach the next hut before dark. Carry two litres of water, as the stream on this stretch is dry in August.`,
+  ).join("\n\n"),
+  timestamp: Date.now() - 40_000,
+};
+
+const PASSAGE_READ = { messageId: PASSAGE.id, sessionId: MOCK_SESSION_ID, part: READ_ALOUD_PASSAGE };
 
 const REPORT: ChatMessage = {
   id: "playground-read-aloud-report",
@@ -59,7 +77,7 @@ export function PlaygroundReadAloudSection() {
   return (
     <Section
       title="Read aloud"
-      description="Message options > Read aloud (or the speaker in a report or draft card header) rewrites the text for listening when needed, then plays OpenAI speech in a player with seek, back and forward 5 seconds, voice and speed. A failure shows beside the button until tapped."
+      description="Message options > Read aloud (or the speaker in a report or draft card header) rewrites the text for listening when needed, then plays OpenAI speech in a player with seek, back and forward 5 seconds, voice and speed. Selecting text in a message offers Read aloud for just that text. A failure shows beside the button until tapped."
     >
       <div className="max-w-3xl">
         <Card label="Assistant message and player">
@@ -76,6 +94,32 @@ export function PlaygroundReadAloudSection() {
             ))}
           </div>
           <MessageBubble message={MESSAGE} sessionId={MOCK_SESSION_ID} />
+        </Card>
+        <Card label="Selected text: its player ends the message and stays at the bottom of the view while the message goes on">
+          <div className="mb-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                previewReadAloudState(
+                  { ...PASSAGE_READ, status: "ready" },
+                  { currentTime: 4, duration: 19, paused: false },
+                )
+              }
+              className={BUTTON}
+            >
+              Passage playing
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                previewReadAloudState({ ...PASSAGE_READ, status: "error", error: "Read aloud failed. No connection" })
+              }
+              className={BUTTON}
+            >
+              Passage failed
+            </button>
+          </div>
+          <MessageBubble message={PASSAGE} sessionId={MOCK_SESSION_ID} />
         </Card>
         <Card label="Published report: Read aloud sits in its header">
           <button

@@ -255,7 +255,9 @@ function turnsSlide(event: React.MouseEvent): boolean {
 
 /** Play, then pause and resume while the deck is read aloud; the error shows above it when a slide's audio failed. */
 function PlayButton({ deck, index }: { deck: NarratedDeck; index: number }) {
-  const read = useReadAloudState(deck.messageId);
+  const anyRead = useReadAloudState(deck.messageId);
+  // Text selected on a slide is read by its own player.
+  const read = anyRead?.part ? null : anyRead;
   const playback = useReadAloudPlayback();
   const playing = read?.slide && read.status !== "error";
   const label = !playing ? "Play: read each slide aloud" : playback.paused ? "Resume" : "Pause";

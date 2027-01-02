@@ -178,6 +178,31 @@ describe("htmlFragmentToRichText", () => {
     expect(htmlFragmentToRichText(range).html).toBe('<ol start="2"><li>pha</li><li>beta</li></ol>');
   });
 
+  it("keeps the number of the first selected item when earlier items are left out", () => {
+    const doc = new DOMParser().parseFromString("<body><ol><li>a</li><li>b</li><li>c</li></ol></body>", "text/html");
+    const items = doc.querySelectorAll("li");
+    const range = document.createRange();
+    range.setStart(items[1].firstChild!, 0);
+    range.setEnd(items[2].firstChild!, 1);
+    expect(htmlFragmentToRichText(range).html).toBe('<ol start="2"><li>b</li><li>c</li></ol>');
+  });
+
+  it("keeps cells under their columns when the selection starts in the middle of a row", () => {
+    // The browser clones the first row without the cells before the selection, which moved the rest
+    // one column to the left.
+    const doc = new DOMParser().parseFromString(
+      "<body><table><tbody><tr><td>Huts</td><td>180</td><td>Ben</td></tr><tr><td>Food</td><td>95</td><td>Ann</td></tr></tbody></table></body>",
+      "text/html",
+    );
+    const cells = doc.querySelectorAll("td");
+    const range = document.createRange();
+    range.setStart(cells[1].firstChild!, 0);
+    range.setEnd(cells[5].firstChild!, 3);
+    expect(htmlFragmentToRichText(range).html).toBe(
+      "<table><tbody><tr><td></td><td>180</td><td>Ben</td></tr><tr><td>Food</td><td>95</td><td>Ann</td></tr></tbody></table>",
+    );
+  });
+
   it("does not wrap selections within one paragraph", () => {
     const doc = new DOMParser().parseFromString("<body><p>Hello <strong>bold</strong> world</p></body>", "text/html");
     const range = document.createRange();

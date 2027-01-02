@@ -10,6 +10,8 @@ import {
 import { withoutFrontMatter } from "../shared/slides.js";
 import type { ChatMessage, SessionNotification } from "./types.js";
 import { getMessageMarkdown } from "./utils/copy-utils.js";
+import { htmlElementToMarkdown, htmlFragmentToRichText } from "./utils/html-to-markdown.js";
+import { COPY_EXCLUDE_SELECTOR } from "./utils/slack-copy.js";
 
 /**
  * The Markdown Read aloud reads for a message: a report's text without its front matter, else the
@@ -20,6 +22,20 @@ import { getMessageMarkdown } from "./utils/copy-utils.js";
 export function readAloudMessageText(message: ChatMessage): string {
   const text = message.metadata?.markdownReport ? withoutFrontMatter(message.content) : getMessageMarkdown(message);
   return withDraftsForReading(text);
+}
+
+/**
+ * The Markdown Read aloud reads for a selected passage: what the selection shows, with list items
+ * and table rows kept in their list or table. Leaves out what the listener didn't see as text:
+ * buttons, the insides of folded sections, and a picture's address (its description is read).
+ */
+export function readAloudPassageText(range: Range): string {
+  const passage = document.createElement("div");
+  passage.innerHTML = htmlFragmentToRichText(range).html;
+  for (const element of passage.querySelectorAll(`${COPY_EXCLUDE_SELECTOR}, svg, iframe`)) element.remove();
+  for (const element of passage.querySelectorAll("details:not([open]) > :not(summary)")) element.remove();
+  for (const image of passage.querySelectorAll("img")) image.replaceWith(image.alt);
+  return htmlElementToMarkdown(passage);
 }
 
 /** A drafted post as the rewrite reads it: what its card shows, part by part. */
